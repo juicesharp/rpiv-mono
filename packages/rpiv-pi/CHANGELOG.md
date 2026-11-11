@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Support for jujutsu (jj) working copies** in the skills, the bundled agents and the workflow VCS readers. Every helper, skill gate, agent playbook and workflow reader that assumed git now detects the backend once (`jj root`, else the git toplevel) and reads the working copy in git's `XY` grammar, so a jj workspace runs the same skills, agents and workflows with no on-the-fly improvisation.
+
 ## [2.16.0] - 2026-11-26
 
 ### Fixed
