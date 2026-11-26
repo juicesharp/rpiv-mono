@@ -181,22 +181,32 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 		ctx: Parameters<typeof sid>[0] & Parameters<typeof replayFromBranch>[0],
 	): Promise<void> => {
 		let isForeground = false;
+		let completedTaskIds: number[] = [];
 		try {
 			const id = sid(ctx);
-			replaceState(id, replayFromBranch(ctx));
+			const replayedState = replayFromBranch(ctx);
+			replaceState(id, replayedState);
+			completedTaskIds = replayedState.tasks.filter((task) => task.status === "completed").map((task) => task.id);
 			isForeground = id === getActiveRenderSession();
 		} catch (e) {
 			if (!isStaleCtxError(e)) throw e;
 		}
-		if (isForeground) await updateTodoOverlay(true);
+		if (isForeground) {
+			const generation = lifecycleGeneration;
+			await updateTodoOverlay(true, generation);
+			if (generation === lifecycleGeneration) todoOverlay?.hideCompletedTasks(completedTaskIds);
+		}
 	};
 
 	pi.on("session_start", async (_event, ctx) => {
 		let id: string;
+		let completedTaskIds: number[] = [];
 		try {
 			id = sid(ctx);
 			// Every session replays into its OWN data slot (Phase 1 isolation).
-			replaceState(id, replayFromBranch(ctx));
+			const replayedState = replayFromBranch(ctx);
+			replaceState(id, replayedState);
+			completedTaskIds = replayedState.tasks.filter((task) => task.status === "completed").map((task) => task.id);
 		} catch (e) {
 			// Parity with compact/tree/shutdown: session_start is the fresh-ctx event
 			// so the stale risk is low, but a stale/throwing ctx has nothing to bind —
@@ -214,6 +224,7 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 		const generation = ++lifecycleGeneration;
 		uiCtx = ctx.ui;
 		await updateTodoOverlay(true, generation);
+		if (generation === lifecycleGeneration) todoOverlay?.hideCompletedTasks(completedTaskIds);
 	});
 
 	pi.on("session_compact", async (_event, ctx) => {

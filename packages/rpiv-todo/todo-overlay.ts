@@ -120,6 +120,17 @@ export class TodoOverlay {
 		this.update();
 	}
 
+	/** Hides only completions captured before replay's lazy overlay load. */
+	hideCompletedTasks(completedTaskIds: readonly number[]): void {
+		if (completedTaskIds.length === 0) return;
+
+		for (const taskId of completedTaskIds) {
+			this.hiddenCompletedTaskIds.add(taskId);
+			this.completedTaskIdsPendingHide.delete(taskId);
+		}
+		this.update();
+	}
+
 	toggleCollapse(): void {
 		this.collapsed = !this.collapsed;
 		// Forced full redraw on the collapsed↔expanded height step, mirroring the
