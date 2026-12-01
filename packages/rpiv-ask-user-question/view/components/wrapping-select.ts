@@ -240,7 +240,7 @@ export class WrappingSelect implements Component {
 			index === this.confirmedIndex &&
 			customDraft !== (this.confirmedLabelOverride ?? "");
 		const isConfirmed = index === this.confirmedIndex && !customDraftDiffersFromConfirmed;
-		const baseLabel = customDraft ? customDraft : item.label;
+		const baseLabel = customDraft !== undefined && customDraft !== "" ? customDraft : item.label;
 		const label = isConfirmed
 			? `${this.confirmedLabelOverride ?? baseLabel}${WrappingSelect.CONFIRMED_MARK}`
 			: baseLabel;

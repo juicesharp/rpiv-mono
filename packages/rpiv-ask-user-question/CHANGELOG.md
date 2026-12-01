@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The "Type something." row no longer renders blank under Pi-Bolt.** The row chose its label with `customDraft ? customDraft : item.label`. Pi-Bolt's JIT starts treating the empty draft as truthy after the row has rendered a few dozen times, so the row drew as `4. ` with no text, and tools that look for that row stopped recognising the questionnaire. The label now compares the draft with `undefined` and `""` explicitly, which behaves the same on Node.
+
 ## [2.16.0] - 2026-11-26
 
 ### Fixed
