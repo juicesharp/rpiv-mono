@@ -49,8 +49,9 @@ describe("validate-workflow-invariant helper", () => {
 		// A non-zero status means a jiti resolution failed (c2r3) OR a built-in
 		// regressed; the helper prints one `<workflow>: [<code>] <message>` line
 		// per error/warning on exit 1 — both streams stay empty on green.
+		// Loading every built-in through jiti can exceed 30s under full-suite coverage.
 		expect(runHelper()).toEqual({ status: 0, stdout: "", stderr: "" });
-	}, 30_000);
+	}, 90_000);
 
 	it("surfaces route-reads-unvalidated-data when a built-in is broken (the gate logic the .mjs wraps)", () => {
 		// Minimal broken workflow: an `acts` (prompt) stage has no outputSchema
