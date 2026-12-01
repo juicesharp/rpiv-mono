@@ -66,11 +66,12 @@ against it. When there are more tasks than fit:
    truncated;
 4. the last row becomes `+N more (X completed, Y pending)`.
 
-Use Pi's tool-output expansion shortcut (`ctrl+o` by default) to expand the
-widget and show every task. Collapsing Pi's tool output reapplies the configured
-row budget. Unfinished work is therefore the last thing to disappear in the
-compact view. See [configuration.md](./configuration.md#maxwidgetlines) for the
-budget's floor and reload semantics.
+When the todo overlay is already expanded, Pi's tool-output expansion shortcut
+(`ctrl+o` by default) removes the row limit and shows every task. Press it again
+to restore the configured limit. If the todo overlay is collapsed, use its own
+[shortcut or heading click](#collapsing) first. See
+[configuration.md](./configuration.md#maxwidgetlines) for the budget's floor
+and reload semantics.
 
 ## Completed tasks fading out
 
