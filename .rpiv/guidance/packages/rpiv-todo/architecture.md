@@ -11,7 +11,7 @@ Claude-Code-parity task management for Pi. Registers a single multiplexed `todo`
 - **`@earendil-works/pi-ai`** (peer): `StringEnum` for action/status enums
 - **`@earendil-works/pi-tui`** (peer): width-safe text helpers, render primitives
 - **`@juicesharp/rpiv-i18n`** (peer, `"*"`, optional): locale lookups via `state/i18n-bridge.ts`
-- **`@juicesharp/rpiv-config`** (dependency): `loadJsonConfigWithLegacyFallback`/`validateGuidanceFields` — XDG-path load with one-way legacy fallback; `config.ts` owns `TodoConfig` (prompt overrides + overlay settings `maxWidgetLines`/`collapseKey`, `config.ts:4-15`) and the collapse-key grammar validator
+- **`@juicesharp/rpiv-config`** (dependency): `loadJsonConfigWithLegacyFallback`/`validateGuidanceFields` — XDG-path load with one-way legacy fallback; `config.ts` owns `TodoConfig` (prompt overrides + overlay settings `maxWidgetLines`/`collapseKey`/`startCollapsed`, `config.ts:4-20`) and the collapse-key grammar validator
 - **`typebox`** (`peerDependencies: "*"`, host-provided): tool parameter schema. Pi supplies and aliases it at load time; never a `dependencies` entry (v2.12.0, #282)
 
 ## Consumers
@@ -111,6 +111,7 @@ pi.on("session_start", async (_e, ctx) => {
 - **Placement**: change `{ placement: "aboveEditor" }` to `"belowEditor"` in `setWidget`
 - **Line cap**: config field `maxWidgetLines` (default 12, floor of 3, `0` turns the overlay off), read fresh via `getMaxWidgetLines()` at render time — no `/reload`; overflow math adapts automatically (see `selectOverlayLayout`). Exception: when Pi's tool-output expansion mode is on (`uiCtx.getToolsExpanded?.() === true`, optional-chained for hosts predating it), the render bypasses the cap and budgets all visible tasks so Pi's expand shortcut also expands this widget. `0` wins over expansion mode, and the off render returns before the completed-display tracking
 - **Collapse key**: config field `collapseKey` (default `ctrl+shift+t`, `"off"` disables) — validated strictly against pi-tui's KeyId grammar (config.ts's `isValidCollapseKeySpec`) so a typo cannot silently consume bare keypresses; resolved once at factory scope, so a change needs `/reload` to re-bind; `toggleCollapse()` forces `requestRender(true)` on the height step, and the collapsed view renders a dim expand hint (static label when the key is `"off"` mid-session)
+- **Start state**: config field `startCollapsed` (default `false`; only a literal `true` turns it on), read once per `TodoOverlay` at construction via `getStartCollapsed()`. The composer builds a new overlay for each foreground session, so a change applies from the next session or `/reload`, and `dispose()` returns `collapsed` to that start state
 - **Glyphs / heading**: the status-glyph palette is the only glyph coupling site; the heading-color/icon/text triple lives in `renderWidget`
 - Theme always via `theme.fg(...)` — never raw ANSI; use `truncateToWidth` for every line
 </important>

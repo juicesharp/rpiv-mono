@@ -6,7 +6,7 @@
  * refresh, configurable collapse-not-scroll (default 12 content rows via
  * getMaxWidgetLines(); plus a trailing spacer row so the widget renders up
  * to 13 lines), Pi tool-output expansion awareness, auto-hide when empty, off when
- * getMaxWidgetLines() is 0.
+ * getMaxWidgetLines() is 0, and a collapsed start when getStartCollapsed() is true.
  *
  * Reads live state via `getRenderState()` (the ctx-less foreground slot) at render
  * time — NEVER `replayFromBranch` from `tool_execution_end` (branch is stale;
@@ -16,7 +16,7 @@
 import type { ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 import { type TUI, truncateToWidth } from "@earendil-works/pi-tui";
-import { COLLAPSE_KEY_OFF, getMaxWidgetLines, resolveCollapseKey } from "./config.ts";
+import { COLLAPSE_KEY_OFF, getMaxWidgetLines, getStartCollapsed, resolveCollapseKey } from "./config.ts";
 import { formatStatusLabel, t } from "./state/i18n-bridge.ts";
 import { selectHasActive, selectOverlayLayout, selectShowTaskIds, selectTodoCounts } from "./state/selectors.ts";
 import { getRenderState } from "./state/store.ts";
@@ -40,7 +40,10 @@ export class TodoOverlay {
 	private completedTaskIdsPendingHide = new Set<number>();
 	private hiddenCompletedTaskIds = new Set<number>();
 	private lastNextId: number | undefined;
-	private collapsed = false;
+	// The configured start state, read once per overlay. The composer creates a new
+	// overlay for each foreground session, and dispose() returns `collapsed` to it.
+	private readonly startCollapsed = getStartCollapsed();
+	private collapsed = this.startCollapsed;
 
 	setUICtx(ctx: ExtensionUIContext): void {
 		// Identity-compare so repeat session_start handlers are idempotent;
@@ -257,7 +260,7 @@ export class TodoOverlay {
 		this.widgetRegistered = false;
 		this.tui = undefined;
 		this.uiCtx = undefined;
-		this.collapsed = false;
+		this.collapsed = this.startCollapsed;
 		this.resetCompletedDisplayState();
 	}
 }

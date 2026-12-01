@@ -87,6 +87,9 @@ Press `ctrl+shift+t` to collapse the panel to two lines — the heading plus a d
 `└─ ctrl+shift+t to expand` hint — and again to expand it. The hint always shows
 the currently configured key.
 
+Set [`startCollapsed`](./configuration.md#startcollapsed) to `true` to start the
+panel collapsed instead. The shortcut and the heading click still expand it.
+
 Rebind or disable the shortcut with the `collapseKey` option; see
 [configuration.md](./configuration.md#collapsekey). If the shortcut is set to
 `"off"` while the panel is collapsed, the hint becomes a static `collapsed`

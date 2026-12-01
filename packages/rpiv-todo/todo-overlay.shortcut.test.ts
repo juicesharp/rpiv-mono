@@ -163,3 +163,31 @@ describe("rpiv-todo — collapse/expand shortcut config resolution", () => {
 		expect(captured.shortcuts.has("ctrl+shift+t")).toBe(true);
 	});
 });
+
+describe("rpiv-todo — startCollapsed through the composer", () => {
+	it("the overlay a session creates starts collapsed, and the shortcut expands it", async () => {
+		writeConfigFile(JSON.stringify({ startCollapsed: true }));
+		const { captured, sessionStart, toolEnd, tool } = setup();
+		const ctx = createMockCtx({ sessionId: "s1", hasUI: true });
+		await sessionStart?.({} as never, ctx as never);
+		await tool.execute?.(
+			"tc",
+			{ action: "create", subject: "a" } as never,
+			undefined as never,
+			undefined as never,
+			ctx as never,
+		);
+		await toolEnd?.({ toolName: "todo", isError: false });
+
+		const factory = (ctx.ui.setWidget as ReturnType<typeof vi.fn>).mock.calls[0][1] as (
+			tui: { requestRender: (...args: unknown[]) => void },
+			theme: { fg: (c: string, s: string) => string },
+		) => { render: (w: number) => string[] };
+		const identityTheme = { fg: (_c: string, s: string) => s };
+		const widget = factory({ requestRender: vi.fn() }, identityTheme);
+		expect(widget.render(200).some((l) => l.includes("ctrl+shift+t to expand"))).toBe(true);
+
+		await captured.shortcuts.get("ctrl+shift+t")?.handler?.(ctx as never);
+		expect(widget.render(200).some((l) => l.includes("ctrl+shift+t to expand"))).toBe(false);
+	});
+});
