@@ -603,6 +603,7 @@ describe("whole-plan verification emission", () => {
 	});
 
 	it("is idempotent across all four shapes (authored/derived × elaborated/kept-original last phase)", () => {
+		// Eight CLI subprocesses can exceed the global 15s budget under full-suite coverage.
 		const clearElaborations = () => {
 			for (const f of readdirSync(elaborationsDir)) rmSync(join(elaborationsDir, f));
 		};
@@ -631,7 +632,7 @@ describe("whole-plan verification emission", () => {
 			run(planPath);
 			expect(readFileSync(planPath, "utf-8")).toBe(first);
 		}
-	});
+	}, 30_000);
 
 	it("never treats a fenced `## Whole-Plan Verification` line as the section", () => {
 		writeFileSync(

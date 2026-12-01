@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Completed todo rows are hidden from the overlay again after session reload, compaction, or tree navigation replays task history. The canonical task state remains available through `/todos`.
+
 ## [2.16.0] - 2026-11-26
 
 ### Added
