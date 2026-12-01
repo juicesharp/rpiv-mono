@@ -6,6 +6,7 @@ import {
 	DEFAULT_COLLAPSE_KEY,
 	DEFAULT_MAX_WIDGET_LINES,
 	getMaxWidgetLines,
+	getStartCollapsed,
 	isValidCollapseKeySpec,
 	loadConfig,
 	resolveCollapseKey,
@@ -121,6 +122,30 @@ describe("resolveCollapseKey", () => {
 		expect(resolveCollapseKey()).toBe(COLLAPSE_KEY_OFF);
 		writeConfigFile(JSON.stringify({ collapseKey: "alt+o" }));
 		expect(resolveCollapseKey()).toBe("alt+o");
+	});
+});
+
+describe("getStartCollapsed", () => {
+	it("returns false when no config is present or the field is absent", () => {
+		expect(getStartCollapsed()).toBe(false);
+		writeConfigFile(JSON.stringify({ maxWidgetLines: 8 }));
+		expect(getStartCollapsed()).toBe(false);
+	});
+	it("returns true for a literal true", () => {
+		writeConfigFile(JSON.stringify({ startCollapsed: true }));
+		expect(getStartCollapsed()).toBe(true);
+	});
+	it("returns false for false and for non-boolean values", () => {
+		for (const value of [false, "true", 1, null, {}]) {
+			writeConfigFile(JSON.stringify({ startCollapsed: value }));
+			expect(getStartCollapsed()).toBe(false);
+		}
+	});
+	it("reads config fresh on every call (no caching, parity with getMaxWidgetLines)", () => {
+		writeConfigFile(JSON.stringify({ startCollapsed: true }));
+		expect(getStartCollapsed()).toBe(true);
+		removeConfigFile();
+		expect(getStartCollapsed()).toBe(false);
 	});
 });
 

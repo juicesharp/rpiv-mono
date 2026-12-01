@@ -83,6 +83,7 @@ Optional. Create `~/.config/rpiv-todo/config.json` (or
 | --- | --- | --- |
 | `maxWidgetLines` | Content rows the overlay may use, heading included. Minimum `3`. `0` turns the overlay off. Applies on the next repaint. Pi's tool-output expansion mode shows all tasks. | `12` |
 | `collapseKey` | Key that collapses and expands the panel, in Pi keybinding form (`alt+o`, `ctrl+shift+t`). Set `"off"` to register no shortcut. Needs `/reload` to rebind. | `"ctrl+shift+t"` |
+| `startCollapsed` | Starts the panel collapsed, showing only its heading and the expand hint until you expand it. Applies from the next session or `/reload`. | `false` |
 | `guidance` | Replaces the built-in instructions the extension gives the model about when and how to use the todo list. Needs `/reload`. | _(built-ins)_ |
 
 A missing or malformed file falls back to these defaults. `rpiv-todo` only reads

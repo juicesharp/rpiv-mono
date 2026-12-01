@@ -33,6 +33,7 @@ extension only reads it.
 {
   "maxWidgetLines": 8,
   "collapseKey": "alt+t",
+  "startCollapsed": true,
   "guidance": {
     "promptSnippet": "Use the `todo` tool to track multi-step work before starting it.",
     "promptGuidelines": [
@@ -56,8 +57,9 @@ blank spacer sits outside the budget, so `12` renders up to 13 terminal rows.
 - No ceiling.
 - Read fresh on every render, so a change takes effect on the next repaint —
   no `/reload`.
-- Pi's tool-output expansion mode (`ctrl+o` by default) temporarily overrides
-  this budget and shows every task; collapsing restores the configured budget.
+- When the todo overlay is expanded, Pi's tool-output expansion mode (`ctrl+o`
+  by default) temporarily removes this limit. Turning that mode off restores
+  the configured budget. It does not open a collapsed todo overlay.
 
 ## `collapseKey`
 
@@ -84,6 +86,22 @@ Examples: `alt+o`, `ctrl+shift+t`, `super+alt+f5`.
   run `/reload` to rebind; until you do, the old key stays active even though the
   collapsed panel's hint text (which is resolved per render) already shows the
   new one.
+
+## `startCollapsed`
+
+**Default `false`.** Set it to `true` to start the overlay collapsed, showing
+only the heading and the expand hint until you expand it with the
+[`collapseKey`](#collapsekey) shortcut or a click on the heading.
+
+- Only `true` turns it on. Any other value, including the string `"true"`,
+  keeps the default expanded start.
+- It sets the starting state only. Toggling works as before, and the panel
+  stays the way you left it for the rest of the session.
+- Read when the overlay is created. Once it exists, a change applies from the
+  next session or after `/reload`.
+- With `collapseKey: "off"`, the collapsed panel shows a static `collapsed`
+  label, and only a click on the heading expands it. Clicks need Pi's
+  fullscreen mode.
 
 ## Guidance
 

@@ -327,6 +327,39 @@ describe("TodoOverlay — collapse/expand render", () => {
 	});
 });
 
+describe("TodoOverlay — startCollapsed", () => {
+	it("renders the collapsed view from the first render, and the toggle expands it", async () => {
+		writeConfigFile(JSON.stringify({ startCollapsed: true }));
+		const { widget, overlay } = await setup([
+			{ action: "create", subject: "a" },
+			{ action: "create", subject: "b" },
+		]);
+		const collapsed = widget.render(200);
+		expect(collapsed).toHaveLength(3); // heading + hint + trailing spacer
+		expect(collapsed[0]).toContain("Todos (0/2)");
+		expect(collapsed[1]).toContain("ctrl+shift+t to expand");
+		overlay.toggleCollapse(); // expand
+		expect(widget.render(200)).toHaveLength(4); // heading + 2 tasks + trailing spacer
+	});
+
+	it("dispose() returns the overlay to the configured start state", async () => {
+		writeConfigFile(JSON.stringify({ startCollapsed: true }));
+		const { overlay } = await setup([{ action: "create", subject: "a" }]);
+		overlay.toggleCollapse(); // expand
+		overlay.dispose();
+		// Rebound to a fresh UI, the re-registered widget renders collapsed again.
+		const ui = createMockUI() as unknown as ExtensionUIContext;
+		overlay.setUICtx(ui);
+		overlay.update();
+		const factory = (ui.setWidget as ReturnType<typeof vi.fn>).mock.calls[0][1] as (
+			tui: { requestRender: () => void },
+			theme: typeof identityTheme,
+		) => { render: (w: number) => string[] };
+		const widget = factory({ requestRender: vi.fn() }, identityTheme);
+		expect(widget.render(200).some((l) => l.includes("ctrl+shift+t to expand"))).toBe(true);
+	});
+});
+
 describe("TodoOverlay — maxWidgetLines 0 turns the overlay off", () => {
 	it("renders nothing while off, and the full panel on the next repaint after the config changes", async () => {
 		writeConfigFile(JSON.stringify({ maxWidgetLines: 0 }));

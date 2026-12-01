@@ -11,6 +11,12 @@ interface TodoConfig {
 	 * entirely. Validation happens in `resolveCollapseKey`, not at load.
 	 */
 	collapseKey?: string;
+	/**
+	 * Start the overlay collapsed. Only a literal `true` turns it on; anything else
+	 * keeps the expanded start. Read by `getStartCollapsed` when an overlay is
+	 * created.
+	 */
+	startCollapsed?: boolean;
 }
 
 /** Default content-row budget when the config is missing/invalid — the prior
@@ -97,6 +103,14 @@ export function resolveCollapseKey(): CollapseKeySpec {
 	if (raw === undefined || raw === "") return DEFAULT_COLLAPSE_KEY;
 	if (raw === COLLAPSE_KEY_OFF) return COLLAPSE_KEY_OFF;
 	return isValidCollapseKeySpec(raw) ? raw : DEFAULT_COLLAPSE_KEY;
+}
+
+/** Whether a new overlay starts collapsed, read fresh on every call. Only a
+ *  literal `true` turns it on; a missing or non-boolean value (including the
+ *  string `"true"`) keeps the expanded start, so existing configs render as
+ *  before. */
+export function getStartCollapsed(): boolean {
+	return loadConfig().startCollapsed === true;
 }
 
 export { validateGuidanceFields };

@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`startCollapsed: true` starts the overlay collapsed.** The panel shows only its heading and the expand hint until you expand it with the collapse shortcut or a click on the heading, instead of opening expanded in every session and after `/reload`. Only the starting state changes, and toggling works as before.
+
 ## [2.16.0] - 2026-11-26
 
 ### Added
