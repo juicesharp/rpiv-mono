@@ -11,6 +11,13 @@ delete process.env.PI_CODING_AGENT_DIR;
 delete process.env.XDG_CONFIG_HOME;
 delete process.env.WEB_SEARCH_PROVIDER;
 
+// Git hooks export GIT_DIR / GIT_INDEX_FILE, and from a linked worktree they
+// point at the real repository. Tests that `git init`/`commit` in tmp dirs
+// would otherwise write there instead of the tmp dir.
+for (const key of Object.keys(process.env)) {
+	if (key.startsWith("GIT_")) delete process.env[key];
+}
+
 vi.mock("@earendil-works/pi-ai", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@earendil-works/pi-ai")>();
 	return {
