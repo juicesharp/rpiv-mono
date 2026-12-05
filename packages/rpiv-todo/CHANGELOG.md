@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A missing `action` is inferred from the shape.** `todo` called with `subject` or `tasks[]` and no `action` runs as `create`; `id` together with a mutable field runs as `update`. Models trained on flat task tools send these shapes regularly, and the rejection cost a round-trip they did not always retry. An explicit `action` is never overridden, and a shape that decides nothing still fails validation as before. Thanks @edmand46 ([#264](https://github.com/juicesharp/rpiv-mono/issues/264)).
+
 ## [2.16.0] - 2026-11-26
 
 ### Added

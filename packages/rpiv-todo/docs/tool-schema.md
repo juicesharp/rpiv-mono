@@ -81,6 +81,18 @@ A transition to the current status is always accepted and reported as a no-op.
 `delete` keeps the task as a tombstone so historic `blockedBy` references still
 resolve; tombstones are hidden from `list` unless you pass `includeDeleted: true`.
 
+## Argument preparation
+
+Before validation, two repairs run on the arguments:
+
+- a `tasks[]` that arrived as a JSON string (the array, or its items) is decoded — some
+  tool-call parsers behind vLLM/LiteLLM emit nested structures as strings;
+- a missing `action` is inferred from the shape: `subject` or `tasks[]` means `create`; `id`
+  together with a mutable field (`status`, `subject`, `description`, `activeForm`,
+  `addBlockedBy`, `removeBlockedBy`, `owner`, `metadata`) means `update`.
+
+Anything else is left for validation to report, and an explicit `action` is never overridden.
+
 ## Dependencies
 
 `blockedBy` holds the ids this task waits on. Validation runs before the state
