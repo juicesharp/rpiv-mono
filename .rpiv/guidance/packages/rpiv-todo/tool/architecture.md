@@ -18,8 +18,9 @@ types.ts                — Identity constants (TOOL_NAME, TOOL_LABEL, COMMAND_N
                            public domain types (Task, TaskStatus, TaskAction, TaskDetails, TaskMutationParams),
                            and TodoParamsSchema TypeBox shape (incl. the batch-create `tasks[]` item schema)
 normalize-params.ts     — prepareTodoArguments: Pi's prepareArguments hook; decodes a double-encoded `tasks[]`
-                           (the array or its items sent as JSON strings) before schema validation — the same
-                           fix rpiv-ask-user-question applies to `questions` (#244)
+                           (the array or its items sent as JSON strings) — the same fix rpiv-ask-user-question
+                           applies to `questions` (#244) — and infers a missing `action` from the shape
+                           (`subject`/`tasks[]` → create, `id` + mutable field → update, #264) before validation
 response-envelope.ts    — Pure formatters (formatListLine, formatGetLines, formatContent) closed-switching over
                            the Op tagged union, plus buildToolResult envelope constructor
 response-envelope.test.ts — Snapshot coverage of every Op branch and the envelope shape
