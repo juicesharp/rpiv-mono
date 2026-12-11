@@ -34,3 +34,42 @@ describe("prepareTodoArguments — double-encoded tasks[] (#244 shape)", () => {
 		});
 	});
 });
+
+describe("prepareTodoArguments — status sent as the action", () => {
+	it("moves a status from the action slot into status", () => {
+		expect(prepareTodoArguments({ action: "completed", id: 4 })).toEqual({
+			action: "update",
+			status: "completed",
+			id: 4,
+		});
+		expect(prepareTodoArguments({ action: "in_progress", activeForm: "working", id: 5 })).toEqual({
+			action: "update",
+			status: "in_progress",
+			activeForm: "working",
+			id: 5,
+		});
+	});
+
+	it("leaves an explicit status in place", () => {
+		const args = { action: "completed", status: "pending", id: 4 };
+		expect(prepareTodoArguments(args)).toBe(args);
+	});
+
+	it("passes action names and other shapes through by identity", () => {
+		const update = { action: "update", id: 4, status: "completed" };
+		expect(prepareTodoArguments(update)).toBe(update);
+		const create = { action: "create", subject: "a" };
+		expect(prepareTodoArguments(create)).toBe(create);
+		const list = { action: "list", status: "completed", includeDeleted: true };
+		expect(prepareTodoArguments(list)).toBe(list);
+		expect(prepareTodoArguments("not a record")).toBe("not a record");
+	});
+
+	it("normalizes the action and still decodes a string tasks[]", () => {
+		expect(prepareTodoArguments({ action: "create", status: "pending", tasks: [{ subject: "a" }] })).toEqual({
+			action: "create",
+			status: "pending",
+			tasks: [{ subject: "a" }],
+		});
+	});
+});
