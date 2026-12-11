@@ -7,6 +7,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A task status sent in the `action` slot is repaired before validation.**
+  `{"action":"completed","id":4}` — a status where the action belongs — was rejected
+  by schema validation before `execute` ran. `prepareArguments` now moves the status
+  into `status`, so the call runs as the `{"action":"update","id":4,"status":"completed"}
+  it meant. An explicit `status` wins, and well-formed arguments keep passing through
+  by identity. Observed in a 141-call session scan: 5 rejections, all this shape.
+
 ## [2.16.0] - 2026-11-26
 
 ### Added
