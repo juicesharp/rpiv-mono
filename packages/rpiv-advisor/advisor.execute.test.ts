@@ -34,18 +34,30 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
 	};
 });
 
-import { cleanupSessionResources } from "@earendil-works/pi-ai";
+import { cleanupSessionResources, type Usage } from "@earendil-works/pi-ai";
 import { completeSimple } from "@earendil-works/pi-ai/compat";
 import { buildSessionContext, convertToLlm } from "@earendil-works/pi-coding-agent";
 import { registerAdvisorTool, setAdvisorModel } from "./advisor/index.ts";
 
-function resp(input: { text?: string; stopReason?: "done" | "aborted" | "error" | "toolUse"; errorMessage?: string }) {
+function resp(input: {
+	text?: string;
+	stopReason?: "done" | "aborted" | "error" | "toolUse";
+	errorMessage?: string;
+	usage?: Usage;
+	provider?: string;
+	model?: string;
+	responseModel?: string;
+}) {
 	return {
 		role: "assistant",
 		content: input.text ? [{ type: "text", text: input.text }] : [],
 		timestamp: Date.now(),
 		stopReason: input.stopReason ?? "done",
 		errorMessage: input.errorMessage,
+		usage: input.usage,
+		provider: input.provider,
+		model: input.model,
+		responseModel: input.responseModel,
 	};
 }
 
@@ -418,5 +430,115 @@ describe("executeAdvisor — auth envelopes", () => {
 		const options = runtime.completeSimple.mock.calls[0]?.[2] as Record<string, unknown> | undefined;
 		expect(options).not.toHaveProperty("apiKey");
 		expect(options).not.toHaveProperty("headers");
+	});
+});
+
+describe("executeAdvisor — host usage accounting", () => {
+	// A complete Usage: Pi's `appendUsage` records it verbatim in the session's
+	// cost breakdown, so the advisor must forward exactly what the provider billed.
+	const BILLED = {
+		input: 10,
+		output: 2,
+		cacheRead: 0,
+		cacheWrite: 0,
+		totalTokens: 12,
+		cost: { input: 0.1, output: 0.02, cacheRead: 0, cacheWrite: 0, total: 0.12 },
+	};
+
+	const installAppendUsage = (pi: ReturnType<typeof createMockPi>["pi"]) => {
+		const appendUsage = vi.fn();
+		// Pi >= 1.8 exposes `pi.appendUsage`; this repo type-checks against 1.6.1,
+		// where the method exists only on SessionManager.
+		(pi as unknown as { appendUsage: typeof appendUsage }).appendUsage = appendUsage;
+		return appendUsage;
+	};
+
+	it("records the advisor call's usage with the host", async () => {
+		setAdvisorModel({ provider: "a", id: "m" } as never);
+		vi.mocked(completeSimple).mockResolvedValueOnce(
+			resp({
+				text: "advice",
+				usage: BILLED,
+				provider: "a",
+				model: "m-requested",
+				responseModel: "m-served",
+			}) as never,
+		);
+		const { pi, captured } = createMockPi();
+		const appendUsage = installAppendUsage(pi);
+		registerAdvisorTool(pi);
+
+		await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, createMockCtx());
+
+		expect(appendUsage).toHaveBeenCalledTimes(1);
+		expect(appendUsage).toHaveBeenCalledWith({ kind: "advisor", provider: "a", model: "m-served", usage: BILLED });
+	});
+
+	it("records the abandoned empty-response attempt too", async () => {
+		const abandoned = { ...BILLED, totalTokens: 5 };
+		setAdvisorModel({ provider: "a", id: "m" } as never);
+		vi.mocked(completeSimple)
+			.mockResolvedValueOnce(resp({ text: "   ", usage: abandoned, provider: "a", model: "m" }) as never)
+			.mockResolvedValueOnce(resp({ text: "advice", usage: BILLED, provider: "a", model: "m" }) as never);
+		const { pi, captured } = createMockPi();
+		const appendUsage = installAppendUsage(pi);
+		registerAdvisorTool(pi);
+
+		const r = await captured.tools
+			.get("advisor")
+			?.execute?.("tc", {}, undefined as never, undefined as never, createMockCtx());
+
+		expect(r?.content[0]).toMatchObject({ type: "text", text: "advice" });
+		// Two provider calls were billed; details.usage only shows the second.
+		expect(appendUsage.mock.calls.map((call) => (call[0] as { usage: unknown }).usage)).toEqual([abandoned, BILLED]);
+	});
+
+	it("records usage from an aborted response", async () => {
+		setAdvisorModel({ provider: "a", id: "m" } as never);
+		vi.mocked(completeSimple).mockResolvedValueOnce(
+			resp({ stopReason: "aborted", usage: BILLED, provider: "a", model: "m" }) as never,
+		);
+		const { pi, captured } = createMockPi();
+		const appendUsage = installAppendUsage(pi);
+		registerAdvisorTool(pi);
+
+		const r = await captured.tools
+			.get("advisor")
+			?.execute?.("tc", {}, undefined as never, undefined as never, createMockCtx());
+
+		expect(r?.details).toMatchObject({ stopReason: "aborted" });
+		expect(appendUsage).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the advisor working when the host has no appendUsage", async () => {
+		setAdvisorModel({ provider: "a", id: "m" } as never);
+		vi.mocked(completeSimple).mockResolvedValueOnce(resp({ text: "advice" }) as never);
+		const { pi, captured } = createMockPi();
+		registerAdvisorTool(pi);
+
+		const r = await captured.tools
+			.get("advisor")
+			?.execute?.("tc", {}, undefined as never, undefined as never, createMockCtx());
+
+		expect(r?.content[0]).toMatchObject({ type: "text", text: "advice" });
+	});
+
+	it("keeps the advisor working when the host's appendUsage throws", async () => {
+		setAdvisorModel({ provider: "a", id: "m" } as never);
+		vi.mocked(completeSimple).mockResolvedValueOnce(
+			resp({ text: "advice", usage: BILLED, provider: "a", model: "m" }) as never,
+		);
+		const { pi, captured } = createMockPi();
+		(pi as unknown as { appendUsage: () => void }).appendUsage = () => {
+			throw new Error("host bookkeeping exploded");
+		};
+		registerAdvisorTool(pi);
+
+		const r = await captured.tools
+			.get("advisor")
+			?.execute?.("tc", {}, undefined as never, undefined as never, createMockCtx());
+
+		expect(r?.content[0]).toMatchObject({ type: "text", text: "advice" });
+		expect(r?.details).not.toMatchObject({ errorMessage: expect.anything() });
 	});
 });
