@@ -95,6 +95,40 @@ function buildErrorResult(
 	return buildAdvisorResult({ text: userText, effort, advisorLabel, errorMessage });
 }
 
+type UsageRecordingHost = ExtensionAPI & {
+	appendUsage?: (record: { kind: string; provider: string; model: string; usage: Usage }) => void;
+};
+
+/**
+ * Record one advisor call's usage with the host when it supports
+ * `pi.appendUsage` (Pi >= 1.8). The tool result's `details.usage` only ever
+ * carries the final attempt, so a host that keeps session totals would
+ * otherwise bill an abandoned empty-response attempt to nothing.
+ *
+ * Bookkeeping is best-effort: a host without `appendUsage`, or one that throws
+ * inside it, must never turn a completed advisor call into an error result.
+ */
+function recordAdvisorUsage(
+	pi: ExtensionAPI,
+	response: AssistantMessage,
+	advisor: { provider: string; id: string },
+): void {
+	const usage: Usage | undefined = response.usage;
+	if (!usage) return;
+	try {
+		(pi as UsageRecordingHost).appendUsage?.call(pi, {
+			kind: "advisor",
+			// Attribute by the response, the way Pi's own side calls do: a gateway
+			// may serve a different model than the one that was requested.
+			provider: response.provider ?? advisor.provider,
+			model: response.responseModel ?? response.model ?? advisor.id,
+			usage,
+		});
+	} catch {
+		// Host-side accounting must never mask the advisor's answer.
+	}
+}
+
 export async function executeAdvisor(
 	ctx: ExtensionContext,
 	pi: ExtensionAPI,
@@ -163,12 +197,17 @@ export async function executeAdvisor(
 		// plus stripToolDeclarations keeps the "never calls tools" contract: on
 		// Pi >= 1.0 the transcript's system messages declare tools of their own.
 		// A transient provider error is retried under Pi's retry settings first.
-		const callAdvisor = (): Promise<AssistantMessage> =>
-			withHostRetry(
+		const callAdvisor = async (): Promise<AssistantMessage> => {
+			const response = await withHostRetry(
 				pi,
 				() => completeSimple(advisor, { systemPrompt: ADVISOR_SYSTEM_PROMPT, messages, tools: [] }, requestOptions),
 				signal,
 			);
+			// Every attempt is billed, including the empty-response retry and an
+			// aborted/error stop, so record before any branch returns.
+			recordAdvisorUsage(pi, response, advisor);
+			return response;
+		};
 
 		// Build the terminal envelope for an aborted/error stopReason, or return
 		// undefined when the attempt produced a normal stop whose text (or lack of
