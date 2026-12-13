@@ -16,6 +16,7 @@ export type DisabledForModelsEntry = string | { model: string; minEffort?: Grade
 interface AdvisorConfig {
 	modelKey?: string;
 	effort?: GradedEffort;
+	showRestoreNotice?: boolean;
 	guidance?: GuidanceFields;
 	disabledForModels?: DisabledForModelsEntry[];
 }

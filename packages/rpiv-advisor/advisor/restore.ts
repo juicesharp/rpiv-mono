@@ -36,6 +36,7 @@ export function __resetAdvisorAnnounced(): void {
 
 export function restoreAdvisorState(ctx: ExtensionContext, pi: ExtensionAPI): void {
 	const config = loadAdvisorConfig();
+	const showRestoreNotice = config.showRestoreNotice !== false;
 
 	setDisabledForModels(validateDisabledForModels(config.disabledForModels));
 
@@ -99,7 +100,7 @@ export function restoreAdvisorState(ctx: ExtensionContext, pi: ExtensionAPI): vo
 	if (isExecutorBlocked(ctx, pi.getThinkingLevel())) {
 		reconcileAdvisorTool(pi, ctx, { blocked: true });
 		const advisorLabel = modelKey(model);
-		notifyOnce(msgAdvisorRestoredInactive(advisorLabel, effort), "info");
+		if (showRestoreNotice) notifyOnce(msgAdvisorRestoredInactive(advisorLabel, effort), "info");
 		return;
 	}
 
@@ -108,7 +109,7 @@ export function restoreAdvisorState(ctx: ExtensionContext, pi: ExtensionAPI): vo
 		pi.setActiveTools([...active, ADVISOR_TOOL_NAME]);
 	}
 
-	notifyOnce(msgAdvisorRestored(modelKey(model), effort), "info");
+	if (showRestoreNotice) notifyOnce(msgAdvisorRestored(modelKey(model), effort), "info");
 }
 
 export function registerAdvisorSessionStart(pi: ExtensionAPI): void {

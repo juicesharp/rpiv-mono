@@ -93,6 +93,37 @@ describe("restoreAdvisorState", () => {
 		expect(getAdvisorModel()).toEqual(model);
 		expect(getAdvisorEffort()).toBeUndefined();
 	});
+	it("announces the restore by default", () => {
+		writeConfig({ modelKey: "a:m", effort: "high" });
+		const model = { provider: "a", id: "m", name: "M" } as never;
+		const { pi } = createMockPi();
+		const ctx = createMockCtx({ hasUI: true });
+		ctx.modelRegistry = { ...ctx.modelRegistry, find: vi.fn(() => model) } as never;
+		const notify = ctx.ui.notify as ReturnType<typeof vi.fn>;
+		restoreAdvisorState(ctx, pi);
+		expect(notify).toHaveBeenCalledWith(expect.stringContaining("Advisor restored"), "info");
+	});
+	it("hides the restore notice when showRestoreNotice is false", () => {
+		writeConfig({ modelKey: "a:m", effort: "high", showRestoreNotice: false });
+		const model = { provider: "a", id: "m", name: "M" } as never;
+		const { pi, captured } = createMockPi();
+		const ctx = createMockCtx({ hasUI: true });
+		ctx.modelRegistry = { ...ctx.modelRegistry, find: vi.fn(() => model) } as never;
+		const notify = ctx.ui.notify as ReturnType<typeof vi.fn>;
+		restoreAdvisorState(ctx, pi);
+		expect(notify).not.toHaveBeenCalled();
+		expect(getAdvisorModel()).toEqual(model);
+		expect(captured.activeTools).toContain("advisor");
+	});
+	it("still warns about an unavailable model when showRestoreNotice is false", () => {
+		writeConfig({ modelKey: "unknown:model", showRestoreNotice: false });
+		const { pi } = createMockPi();
+		const ctx = createMockCtx({ hasUI: true });
+		ctx.modelRegistry = { ...ctx.modelRegistry, find: vi.fn(() => undefined) } as never;
+		const notify = ctx.ui.notify as ReturnType<typeof vi.fn>;
+		restoreAdvisorState(ctx, pi);
+		expect(notify).toHaveBeenCalledWith(expect.stringContaining("no longer available"), "warning");
+	});
 	it("does NOT push advisor again if already active", () => {
 		writeConfig({ modelKey: "a:m" });
 		const model = { provider: "a", id: "m" } as never;
