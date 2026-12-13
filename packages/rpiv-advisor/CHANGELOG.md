@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **The startup `Advisor restored: …` notice can be hidden.** Set `"showRestoreNotice": false` in `advisor.json`. The default is unchanged, and the warning for a configured model that is no longer available is still shown.
+
 ## [2.16.0] - 2026-11-26
 
 ## [2.15.0] - 2026-10-24

@@ -42,12 +42,13 @@ previous selection and the active tool list are left untouched.
 | --- | --- | --- | --- |
 | `modelKey` | `string` — `"provider/modelId"` | absent (advisor off) | `/advisor` |
 | `effort` | graded thinking level (`minimal` → `max`) | absent (no `reasoning` sent) | `/advisor` effort picker |
+| `showRestoreNotice` | `boolean` | `true` | hand-edited |
 | `disabledForModels` | `(string \| { model, minEffort? })[]` | `[]` | hand-edited |
 | `guidance.promptSnippet` | `string` | built-in snippet | hand-edited |
 | `guidance.promptGuidelines` | `string[]` | six built-in guidelines | hand-edited |
 
-`/advisor` only ever writes `modelKey` and `effort`; `guidance` and
-`disabledForModels` are preserved across saves, so hand-edits survive.
+`/advisor` only ever writes `modelKey` and `effort`; `guidance`,
+`showRestoreNotice` and `disabledForModels` are preserved across saves, so hand-edits survive.
 
 ### `modelKey`
 
@@ -146,3 +147,5 @@ conflicting evidence with one more `advisor` call rather than silently switching
 
 The `Advisor restored: …` announcement fires at most once per process, so
 programmatic session spawns (workflow stages, subagents) do not repeat it.
+`"showRestoreNotice": false` hides it, including the `(inactive for current
+executor)` variant; the `no longer available` warning is still shown.

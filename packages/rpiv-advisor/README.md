@@ -79,6 +79,7 @@ write leaves your previous selection untouched and tells you so.
 | --- | --- | --- |
 | `modelKey` | The reviewer model, as `"provider/modelId"`. Written by `/advisor`. | absent — advisor off |
 | `effort` | Reasoning effort for the reviewer: `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Written by `/advisor`; only levels supported by the selected model are offered. | absent — no reasoning sent |
+| `showRestoreNotice` | Set to `false` to hide the `Advisor restored: …` notice shown at session start. | `true` |
 | `disabledForModels` | Executor models the advisor is stripped for. Plain strings block at any effort; `{ "model": "…", "minEffort": "…" }` blocks only at or above that effort. | `[]` |
 
 ```json
