@@ -6,6 +6,11 @@
 	"workspaces": [
 		"packages/*"
 	],
+	"pi": {
+		"extensions": [
+			"./packages/rpiv-btw/index.ts"
+		]
+	},
 	"scripts": {
 		"check": "npm run check:host-provided-deps && npm run check:ts-specifiers && biome check --write --error-on-warnings . && tsc --noEmit -p tsconfig.base.json",
 		"check:files": "biome check --write --error-on-warnings",
