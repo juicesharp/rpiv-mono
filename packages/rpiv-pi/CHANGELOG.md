@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-11-26
+
 ### Fixed
 
 - **Resumed fanout runs no longer show finished units as pending.** Rerunning a run after a failed stage seeded every fanout unit `○ pending`, including the ones that had already finished, and they stayed that way while the remaining units ran. If the resumed run then failed, those finished units turned ✗. Already-finished units now show ✓ (or ✗ for a collected halt), and the `units x/y` counter starts from their count.

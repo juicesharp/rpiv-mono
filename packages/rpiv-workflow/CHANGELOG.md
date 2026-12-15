@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-11-26
+
 ### Added
 
 - **`LoopStartInfo.settled` on a resumed fanout.** When a resume re-announces a partially-finished fanout, `onLoopStart` now lists the slots already filled from the trail (`{ index, failed }`, where `failed` marks a collected soft-halt). Those units are replayed, not re-run, so they fire no `onUnitStart`/`onUnitEnd`; listeners read their state here. The field is absent on a live entry. New exported type `SettledUnit`.

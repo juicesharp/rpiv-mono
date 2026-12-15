@@ -7,6 +7,21 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-11-26
+
+### Added
+
+- **`maxWidgetLines: 0` turns the overlay off.** The panel above the editor is no longer drawn, while the `todo` tool and `/todos` keep working. Like any other `maxWidgetLines` value, it applies on the next repaint, without `/reload`.
+- **Clicking the panel heading collapses and expands it.** This helps in terminals where the collapse shortcut never arrives. Only a plain left click on the heading row counts; task rows, modified clicks, drags and the mouse wheel work as before, and it works with `collapseKey: "off"`. It needs Pi's fullscreen TUI mode (`tuiMode: "fullscreen"`, the default), which turns on mouse tracking. Thanks @summer-tt ([#323](https://github.com/juicesharp/rpiv-mono/pull/323)).
+
+### Fixed
+
+- **Completed rows no longer vanish when a subagent starts.** A completed task stays visible until the foreground session starts its next agent run, but a child session's start, such as a subagent's, also cleared them. Only the foreground session's own run hides them now. When the hidden rows were the last ones, the panel now disappears instead of leaving an empty frame. Thanks @AxelMrak ([#326](https://github.com/juicesharp/rpiv-mono/pull/326)).
+
+### Changed
+
+- **The `action` parameter now has a schema description.** It was the only `todo` parameter without one. The description says that every call needs it and what each action does, so a model is less likely to send the task fields alone on its first call and be rejected. Thanks @JohannesBertens ([#320](https://github.com/juicesharp/rpiv-mono/pull/320)).
+
 ## [2.15.0] - 2026-10-24
 
 ### Fixed
