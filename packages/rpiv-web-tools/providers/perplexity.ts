@@ -48,6 +48,7 @@ export class PerplexityProvider implements SearchProvider {
 			headers: {
 				"Content-Type": "application/json",
 				Authorization: `Bearer ${this.apiKey}`,
+				"X-Pplx-Integration": "rpiv-mono",
 			},
 			body: JSON.stringify({
 				query,
