@@ -31,6 +31,7 @@ vi.mock("@earendil-works/pi-ai/compat", async (importOriginal) => {
 	};
 });
 
+const TODO_GUARDS = Symbol.for("@juicesharp/rpiv-todo:completion-guards");
 const ADVISOR_SYMBOL = Symbol.for("rpiv-advisor");
 const BTW_SYMBOL = Symbol.for("rpiv-btw");
 const I18N_SYMBOL = Symbol.for("rpiv-i18n");
@@ -132,6 +133,7 @@ beforeEach(async () => {
 	const webToolsInterceptors = await import("../packages/rpiv-web-tools/providers/interceptors/index.ts");
 	webToolsInterceptors.__resetWebToolsInterceptors();
 
+	delete (globalThis as Record<symbol, unknown>)[TODO_GUARDS];
 	delete (globalThis as Record<symbol, unknown>)[ADVISOR_SYMBOL];
 	delete (globalThis as Record<symbol, unknown>)[BTW_SYMBOL];
 	delete (globalThis as Record<symbol, unknown>)[I18N_SYMBOL];

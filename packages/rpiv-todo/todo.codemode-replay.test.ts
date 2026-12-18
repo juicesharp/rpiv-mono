@@ -26,6 +26,7 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { registerTodoCompletionGuard, type TodoCompletionGuard } from "./completion.ts";
 import todo from "./index.ts";
 
 describe("todo calls made through codemode survive session replay (#290)", () => {
@@ -65,7 +66,7 @@ describe("todo calls made through codemode survive session replay (#290)", () =>
 		rmSync(home, { recursive: true, force: true });
 	});
 
-	async function openSession(sessionManager: SessionManager): Promise<AgentSession> {
+	async function openSession(sessionManager: SessionManager, guard?: TodoCompletionGuard): Promise<AgentSession> {
 		const settingsManager = SettingsManager.create(cwd, agentDir);
 		const resourceLoader = new DefaultResourceLoader({
 			cwd,
@@ -74,6 +75,15 @@ describe("todo calls made through codemode survive session replay (#290)", () =>
 			extensionFactories: [
 				{ name: "codemode", factory: createCodemodeExtension() },
 				{ name: "rpiv-todo", factory: (pi) => todo(pi) },
+				{
+					name: "completion-check",
+					factory: (pi) => {
+						if (!guard) return;
+						pi.on("session_start", (_event, ctx) => {
+							registerTodoCompletionGuard(ctx.sessionManager, guard);
+						});
+					},
+				},
 			],
 		});
 		await resourceLoader.reload();
@@ -99,8 +109,8 @@ describe("todo calls made through codemode survive session replay (#290)", () =>
 	const codemode = (code: string) => toolCall("codemode", { code });
 
 	/** Run each turn's scripted tool calls, close, reopen from disk, and return a direct `todo list`. */
-	async function listAfterResume(turns: ReturnType<typeof toolCall>[]): Promise<string> {
-		const first = await openSession(SessionManager.create(cwd, sessionDir));
+	async function listAfterResume(turns: ReturnType<typeof toolCall>[], guard?: TodoCompletionGuard): Promise<string> {
+		const first = await openSession(SessionManager.create(cwd, sessionDir), guard);
 		for (const step of turns) {
 			faux.setResponses([step, fauxAssistantMessage("done")]);
 			await first.prompt("go");
@@ -134,6 +144,20 @@ await tools.todo({ action: "update", id: 1, status: "in_progress" });
 text("ok");`),
 		]);
 		expect(listed).toBe("[in_progress] #1 Task A\n[pending] #2 Task B\n[pending] #3 Task C");
+	});
+
+	it("replays only approved changes when another extension rejects a nested completion", async () => {
+		const listed = await listAfterResume(
+			[
+				codemode(`
+await tools.todo({ action: "create", tasks: [{subject: "First"}, {subject: "Second"}] });
+await tools.todo({ action: "update", id: 1, subject: "Changed", status: "completed" });
+await tools.todo({ action: "update", id: 2, status: "completed" });
+text("ok");`),
+			],
+			({ after }) => (after.id === 1 ? { allow: false, reason: "Not verified" } : { allow: true }),
+		);
+		expect(listed).toBe("[pending] #1 First\n[completed] #2 Second");
 	});
 
 	it("keeps a completion made through codemode after direct create + in_progress calls", async () => {

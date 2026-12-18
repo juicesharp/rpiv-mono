@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Extensions can check a task before it closes.** A [completion guard](./docs/tool-schema.md#completion-guards-for-extensions) can reject the whole update with a reason or check it in the background and reopen that same task if needed. No guard runs by default.
+
 ## [2.16.0] - 2026-11-26
 
 ### Added

@@ -81,6 +81,51 @@ A transition to the current status is always accepted and reported as a no-op.
 `delete` keeps the task as a tombstone so historic `blockedBy` references still
 resolve; tombstones are hidden from `list` unless you pass `includeDeleted: true`.
 
+## Completion guards for extensions
+
+A Pi extension can check a task **after** `todo` validates an update and merges
+its fields, but **before** the update takes effect. No guard is installed by
+default. Register one for the calling session, not for a task id shared by
+several sessions:
+
+```ts
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { registerTodoCompletionGuard } from "@juicesharp/rpiv-todo/completion.ts";
+
+export default function (pi: ExtensionAPI) {
+  pi.on("session_start", (_event, ctx) => {
+    registerTodoCompletionGuard(ctx.sessionManager, ({ before, after }) => {
+      if (before.owner === "QA" && !after.description?.trim()) {
+        return { allow: false, reason: "Describe how you verified the fix." };
+      }
+      return { allow: true };
+    });
+  });
+}
+```
+
+A guard receives the `toolCallId` and private copies of `before` and `after`.
+It runs only on a transition from `pending` or `in_progress` to `completed`,
+including a call through codemode. Guards run synchronously in registration
+order. The first refusal rejects **all** fields of the update and returns the
+usual `details.error` without saving a snapshot. A throw, promise or invalid
+decision fails the check. Keep the guard free of side effects.
+
+For checks that take longer, return `{ allow: true, onCommitted }` instead.
+Only after all guards approve and the snapshot is saved does `todo` call
+`onCommitted(reopen)`. The tool does not wait for the callback's promise.
+Call `reopen()` if the check fails. It returns `true` when it saved the same
+task as `pending`, retaining its other fields and later work on other tasks.
+Throwing or rejecting from the callback also requests a reopen. The extension
+owns reporting the reason to the user.
+
+`reopen()` returns `false` after the task changes, the list is cleared or
+replayed, or the registration is removed. It cannot reopen a different task
+that reused the id. Neither the callback nor its handle is persisted. Call
+the disposer returned by `registerTodoCompletionGuard` to opt out early;
+session shutdown removes the session's guards. These hooks do not grant the
+model a new status transition.
+
 ## Dependencies
 
 `blockedBy` holds the ids this task waits on. Validation runs before the state

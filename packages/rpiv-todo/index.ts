@@ -21,6 +21,7 @@
 
 import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
+import { clearCompletionGuards } from "./completion.ts";
 import { COLLAPSE_KEY_OFF, resolveCollapseKey } from "./config.ts";
 import { I18N_NAMESPACE } from "./state/i18n-bridge.ts";
 import { replayFromBranch } from "./state/replay.ts";
@@ -147,7 +148,7 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 		todoOverlay.update();
 	}
 
-	registerTodoTool(pi);
+	registerTodoTool(pi, () => todoOverlay?.update());
 	registerTodosCommand(pi);
 
 	// Collapse/expand hotkey for the todo overlay. The key is resolved once at
@@ -231,6 +232,7 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 		let s: string;
 		try {
 			s = sid(ctx);
+			clearCompletionGuards(ctx.sessionManager);
 		} catch (e) {
 			if (!isStaleCtxError(e)) throw e;
 			s = "";
