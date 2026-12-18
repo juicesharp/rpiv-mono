@@ -27,6 +27,7 @@
 		"test": "vitest run"
 	},
 	"files": [
+		"completion.ts",
 		"config.ts",
 		"index.ts",
 		"locales/",

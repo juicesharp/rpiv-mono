@@ -13,6 +13,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { checkCompletion, notifyCompletion } from "./completion.ts";
 import { loadConfig, validateGuidanceFields } from "./config.ts";
 import { formatStatusLabel, t } from "./state/i18n-bridge.ts";
 import { selectTasksByStatus, selectTodoCounts, selectVisibleTasks } from "./state/selectors.ts";
@@ -67,7 +68,7 @@ export const DEFAULT_PROMPT_GUIDELINES: string[] = [
 	"Subject must be short and imperative (e.g. 'Research existing tool'); description is for long-form detail. activeForm is a present-continuous label shown while in_progress.",
 ];
 
-export function registerTodoTool(pi: ExtensionAPI): void {
+export function registerTodoTool(pi: ExtensionAPI, onReopen: () => void = () => {}): void {
 	const guidance = validateGuidanceFields(loadConfig().guidance);
 	pi.registerTool({
 		name: TOOL_NAME,
@@ -80,15 +81,37 @@ export function registerTodoTool(pi: ExtensionAPI): void {
 		// Undo a double-encoded tasks[] before Pi validates it (#244 shape).
 		prepareArguments: prepareTodoArguments,
 
-		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-			const result = applyTaskMutation(getState(sid(ctx)), params.action, params as TaskMutationParams);
-			commitState(sid(ctx), result.state);
-			const toolResult = buildToolResult(params.action, params as TaskMutationParams, result.state, result.op);
+		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
+			const id = sid(ctx);
+			const current = getState(id);
+			const input = params as TaskMutationParams;
+			const { state, op } = applyTaskMutation(current, params.action, input);
+			if (!changesState(op)) return buildToolResult(params.action, input, current, op);
+
+			let committed: (() => void) | undefined;
+			if (op.kind === "update" && op.toStatus === "completed" && op.fromStatus !== op.toStatus) {
+				const index = state.tasks.findIndex((task) => task.id === op.id);
+				const after = state.tasks[index];
+				const checks = checkCompletion(ctx.sessionManager, { toolCallId, before: current.tasks[index], after });
+				if (getState(id) !== current) {
+					return buildToolResult("update", input, getState(id), {
+						kind: "error",
+						message: "Task list changed; retry",
+					});
+				}
+				if (typeof checks === "string") {
+					return buildToolResult("update", input, current, { kind: "error", message: checks });
+				}
+				if (checks.length) committed = () => notifyCompletion(pi, id, after, checks, onReopen);
+			}
+			const toolResult = buildToolResult(params.action, input, state, op);
 			// Persist the snapshot as a custom entry on the calling session's branch, however the
 			// tool was reached: a call made through another tool (`ctx.executeTool`, e.g. codemode)
 			// never lands as a standalone `toolResult`, so its `details` alone would not survive
 			// replay. Pi's own codemode persists its `store()` the same way.
-			if (changesState(result.op)) pi.appendEntry(STATE_ENTRY_TYPE, toolResult.details);
+			pi.appendEntry(STATE_ENTRY_TYPE, toolResult.details);
+			commitState(id, state);
+			committed?.();
 			return toolResult;
 		},
 
