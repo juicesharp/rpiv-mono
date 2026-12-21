@@ -17,6 +17,30 @@ const KEYBIND_EXTERNAL_EDITOR = "app.editor.external";
 const NOTES_ACTIVATE_KEY = "n";
 
 /**
+ * Preview-scroll keys. `PageUp`/`PageDown` cannot be used: since v2.13 the questionnaire
+ * renders in Pi's editor area, and in fullscreen Pi scrolls the transcript with them before
+ * any focused component sees the key (#253). Shift+arrows are unbound in Pi by default
+ * (`tui.altScreen.lineUp` / `lineDown` ship with no keys), and the router only reaches the
+ * preview branch after the collapsed / notes / inputMode / submit-tab paths have returned —
+ * so they never reach the `Type something.` editor.
+ */
+export const PREVIEW_SCROLL_UP_KEY = Key.shift(Key.up);
+export const PREVIEW_SCROLL_DOWN_KEY = Key.shift(Key.down);
+
+/**
+ * Rows scrolled per press — roughly one screenful of a fitted preview box in either layout.
+ * The router clamps the result against the last frame's real overflow.
+ */
+export const PREVIEW_SCROLL_STEP = 10;
+
+/**
+ * Safety cap for `state.previewScroll` when no rendered overflow is known yet (a row whose
+ * preview has not been rendered, or a resize between frames). The view clamps to the real
+ * content length anyway; this only keeps the canonical value bounded.
+ */
+export const PREVIEW_SCROLL_MAX = 1000;
+
+/**
  * The notes shortcut. A single-character key matches the character as typed, so a
  * non-Latin one works (pi-tui's key parser knows only ASCII); anything else matches as
  * a pi-tui key spec. A non-string key — a stale outer module, as with `collapseKey`
@@ -44,6 +68,12 @@ export type QuestionnaireAction =
 	| { kind: "notes_forward"; data: string }
 	/** Flip `state.collapsed`. Always available, regardless of inner mode (see top intercept in `routeKey`). */
 	| { kind: "toggle_collapsed" }
+	/**
+	 * Move the focused option's preview to an absolute row `offset`. Routed only on question
+	 * tabs where the focused row is an option; the reducer clamps it to `[0, PREVIEW_SCROLL_MAX]`
+	 * and the view clamps it to the real overflow.
+	 */
+	| { kind: "preview_scroll"; offset: number }
 	| { kind: "ignore" };
 
 export interface QuestionnaireKeybindings {
@@ -325,6 +355,16 @@ function routeSingleSelectTab(
 	return { kind: "confirm", answer, autoAdvanceTab: computeAutoAdvanceTab(state, runtime) };
 }
 
+/**
+ * The offset the focused preview is really at: the canonical `previewScroll`, never past the
+ * overflow the last frame reported (a resize or a freshly fitted box can shrink it under the
+ * stored value, and the router must not have to "pay back" rows that were never rendered).
+ */
+function currentPreviewScroll(state: QuestionnaireState, runtime: QuestionnaireRuntime): number {
+	const max = runtime.previewMaxScroll;
+	return max === undefined ? state.previewScroll : Math.min(state.previewScroll, max);
+}
+
 export function routeKey(data: string, state: QuestionnaireState, runtime: QuestionnaireRuntime): QuestionnaireAction {
 	const kb = runtime.keybindings;
 
@@ -392,6 +432,24 @@ export function routeKey(data: string, state: QuestionnaireState, runtime: Quest
 	}
 	if (kb.matches(data, KEYBIND_DOWN)) {
 		return nextNavOnDown(state, runtime);
+	}
+
+	// Shift+↑/↓ scroll the focused option's preview. Previews exist only on single-select
+	// questions (the schema rejects them for multiSelect), and every earlier branch —
+	// collapsed, notes, inputMode, submit tab, tab switch, notes key, row navigation — has
+	// already returned, so reaching this point means a question tab with the option list
+	// focused. Offsets are absolute and clamped against the last frame's real overflow, so a
+	// press at either end is a no-op instead of accumulating phantom rows.
+	if (!q.multiSelect) {
+		const current = currentPreviewScroll(state, runtime);
+		if (matchesKey(data, PREVIEW_SCROLL_UP_KEY as Parameters<typeof matchesKey>[1])) {
+			return { kind: "preview_scroll", offset: current - PREVIEW_SCROLL_STEP };
+		}
+		if (matchesKey(data, PREVIEW_SCROLL_DOWN_KEY as Parameters<typeof matchesKey>[1])) {
+			const stepped = current + PREVIEW_SCROLL_STEP;
+			const max = runtime.previewMaxScroll;
+			return { kind: "preview_scroll", offset: max === undefined ? stepped : Math.min(max, stepped) };
+		}
 	}
 
 	if (q.multiSelect) return routeMultiSelectTab(kb, data, state, runtime);

@@ -26,18 +26,53 @@ export function stripFenceMarkers(lines: readonly string[]): string[] {
 	});
 }
 
+/** Hidden-row counts around the visible window of a scrollable preview box. */
+export interface BoxScrollState {
+	/** Content rows above the visible window. */
+	above: number;
+	/** Content rows below the visible window. */
+	below: number;
+}
+
+/**
+ * Display names for the preview-scroll keys (`PREVIEW_SCROLL_UP_KEY` / `PREVIEW_SCROLL_DOWN_KEY`
+ * in `state/key-router.ts`). Copy only — key matching lives in the router. The both-directions
+ * form drops the repeated modifier so a narrow box does not have to truncate the indicator.
+ */
+const SCROLL_UP_KEY_HINT = "Shift+↑";
+const SCROLL_DOWN_KEY_HINT = "Shift+↓";
+const SCROLL_BOTH_KEY_HINT = "Shift+↑/↓";
+
+/**
+ * Bottom-border indicator for a scrollable preview: how much is hidden in each direction and
+ * which key moves there. The un-scrolled form (` ✂ N lines hidden · Shift+↓ ▼ `) keeps the
+ * "N lines hidden" wording the non-scrollable box already used.
+ */
+function scrollIndicator(scroll: BoxScrollState): string {
+	const { above, below } = scroll;
+	if (above > 0 && below > 0) {
+		return ` ▲ ${above} above · ${below} below · ${SCROLL_BOTH_KEY_HINT} ▼ `;
+	}
+	if (below > 0) return ` ✂ ${below} lines hidden · ${SCROLL_DOWN_KEY_HINT} ▼ `;
+	return ` ▲ ${above} lines hidden · ${SCROLL_UP_KEY_HINT} `;
+}
+
 /**
  * Wraps `lines` in a 4-sided ASCII border with 1 col of inner horizontal padding.
  * Layout per content row: `│` + ` ` + content padded to `contentInner` + ` ` + `│`,
  * where `contentInner = width - BORDER_HORIZONTAL_OVERHEAD - 2 * BORDER_INNER_PADDING_HORIZONTAL`.
  * Top/bottom dash runs span corner-to-corner (`width - BORDER_HORIZONTAL_OVERHEAD`). When
- * `hidden > 0`, the bottom-row dash run is replaced with ` ✂ ── N lines hidden ── ` (corners stay).
+ * `hidden > 0`, the bottom-row dash run is replaced with a truncation indicator (corners stay):
+ * ` ✂ ── N lines hidden ── ` by default, or the live scroll indicator from `scroll` when the
+ * caller reports what is above / below the window. An indicator too wide for the frame is
+ * truncated with `…` instead of pushing the right corner out.
  */
 export function renderBorderedBox(
 	lines: readonly string[],
 	width: number,
 	colorFn: (s: string) => string,
 	hidden = 0,
+	scroll?: BoxScrollState,
 ): string[] {
 	const dashSpan = Math.max(1, width - BORDER_HORIZONTAL_OVERHEAD);
 	const contentInner = Math.max(1, dashSpan - 2 * BORDER_INNER_PADDING_HORIZONTAL);
@@ -49,11 +84,17 @@ export function renderBorderedBox(
 		out.push(`${colorFn("│")}${pad}${padded}${pad}${colorFn("│")}`);
 	}
 	if (hidden > 0) {
-		const indicator = ` ✂ ── ${hidden} lines hidden ── `;
+		const indicator = scroll ? scrollIndicator(scroll) : ` ✂ ── ${hidden} lines hidden ── `;
 		const space = dashSpan - indicator.length;
-		const leftFill = "─".repeat(Math.max(0, Math.floor(space / 2)));
-		const rightFill = "─".repeat(Math.max(0, dashSpan - leftFill.length - indicator.length));
-		out.push(colorFn(`└${leftFill}${indicator}${rightFill}┘`));
+		if (space >= 0) {
+			const leftFill = "─".repeat(Math.floor(space / 2));
+			const rightFill = "─".repeat(space - leftFill.length);
+			out.push(colorFn(`└${leftFill}${indicator}${rightFill}┘`));
+		} else {
+			// Oversized indicator (very narrow frame): truncate instead of breaking the box —
+			// every row must stay within `width` columns.
+			out.push(colorFn(`└${indicator.slice(0, Math.max(0, dashSpan - 1))}…┘`));
+		}
 	} else {
 		out.push(colorFn(`└${"─".repeat(dashSpan)}┘`));
 	}

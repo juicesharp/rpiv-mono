@@ -18,6 +18,7 @@ adapts to the size of your terminal.
 | `Ctrl+G` | Open Pi's configured external editor with the current custom-answer draft. | `Type something.` input |
 | `Ctrl+U` | Clear the current custom-answer draft. | `Type something.` input |
 | `Ctrl+]` | Collapse or expand the dialog. Configurable via `collapseKey`. | Everywhere, including while collapsed |
+| `Shift+↑` / `Shift+↓` | Scroll the focused option's preview by about one screenful when its content is taller than the preview box. | Question tabs whose focused option carries a preview |
 
 The table names the default keys; the dialog actually follows your Pi keybindings.
 Confirm listens to both `tui.select.confirm` and `tui.input.submit`, and a key bound to
@@ -130,6 +131,27 @@ mutate answers you cannot see.
 The default `ctrl+]` is free in Terminal.app, iTerm2, Warp, tmux, zellij and screen. On
 keyboard layouts where `]` sits on the shifted layer — Latin American `es-AR` / `es-MX`,
 among others — set a different `collapseKey`, or `"off"` to disable the shortcut.
+
+## Preview scrolling
+
+When the focused option's `preview` is taller than the rows its box was fitted to (the box
+shrinks to the space the dialog actually has, so a short terminal shows less of it), the box
+body scrolls instead of only counting the lines it left out: `Shift+↓` scrolls down,
+`Shift+↑` scrolls up, about one screenful per press. The scroll position resets whenever you
+move to another row, switch tabs, or open the notes editor; `↑`/`↓` keep moving between rows.
+
+The bottom border doubles as the scroll indicator:
+
+- ` ✂ N lines hidden · Shift+↓ ▼ ` — at the top, more content below
+- ` ▲ N above · M below · Shift+↑/↓ ▼ ` — mid-scroll, content in both directions
+- ` ▲ N lines hidden · Shift+↑ ` — at the bottom, more content above
+
+The keys are `Shift+↑`/`Shift+↓` rather than `PageUp`/`PageDown` because the dialog renders in
+Pi's editor area: in fullscreen Pi scrolls the transcript with `PageUp`/`PageDown` before any
+focused component sees them. Pi leaves `tui.altScreen.lineUp` / `tui.altScreen.lineDown`
+unbound by default, so Shift+arrows reach the dialog — bind either of those yourself and the
+key goes back to Pi. The same scrolling applies in both the side-by-side (≥100 columns) and
+the stacked (narrow terminal) layouts.
 
 ## Layout
 

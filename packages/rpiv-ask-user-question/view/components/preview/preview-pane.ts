@@ -62,6 +62,11 @@ export interface PreviewPaneProps {
 	 * early-returns below so the inline input isn't cramped into the narrow left column.
 	 */
 	inputMode: boolean;
+	/**
+	 * Scroll offset (rows) into the focused option's preview body. Absent means "from the top"
+	 * (offset 0); the block renderer clamps it to the real overflow.
+	 */
+	previewScroll?: number;
 }
 
 export interface PreviewPaneConfig {
@@ -91,6 +96,15 @@ export class PreviewPane implements StatefulView<PreviewPaneProps>, Component {
 	private readonly previewBlock: PreviewBlockRenderer;
 	private readonly theme: Theme;
 	private props: PreviewPaneProps;
+	/**
+	 * Render-report channel for preview scrolling: after every render these hold the offset the
+	 * preview block really used, the rows it could still scroll, and the option row that report
+	 * belongs to (`-1` when no preview was rendered). The session reads them before dispatching a
+	 * key so the router clamps to the real overflow instead of accumulating phantom rows.
+	 */
+	lastRenderedScroll = 0;
+	lastMaxScroll = 0;
+	renderedScrollForIndex = -1;
 	/**
 	 * Rows the dialog can give this body this frame, set by `DialogView` before each render;
 	 * undefined when unconstrained. A body taller than this fits itself instead of being cut
@@ -148,16 +162,35 @@ export class PreviewPane implements StatefulView<PreviewPaneProps>, Component {
 	}
 
 	render(width: number): string[] {
-		if (this.question.multiSelect === true) return this.optionListView.render(width);
+		if (this.question.multiSelect === true) {
+			this.resetScrollReport();
+			return this.optionListView.render(width);
+		}
 		// Spec: hide the preview pane entirely when no option carries a `preview`.
-		if (!this.previewBlock.hasAnyPreview()) return this.optionListView.render(width);
+		if (!this.previewBlock.hasAnyPreview()) {
+			this.resetScrollReport();
+			return this.optionListView.render(width);
+		}
 		// `inputMode` (typing on the "other" custom-answer row): the preview is irrelevant —
 		// the row sits at index `options.length`, out of bounds for any option's preview — so
 		// render the option list at the full pane width instead of the cramped left column.
 		// Side-by-side + preview block resume verbatim on nav-away (inputMode clears).
-		if (this.props.inputMode) return this.optionListView.render(width);
+		if (this.props.inputMode) {
+			this.resetScrollReport();
+			return this.optionListView.render(width);
+		}
 
-		return this.layout(width).lines;
+		const lines = this.layout(width).lines;
+		this.lastRenderedScroll = this.previewBlock.lastClampedScroll;
+		this.lastMaxScroll = this.previewBlock.lastMaxScroll;
+		this.renderedScrollForIndex = this.props.selectedIndex;
+		return lines;
+	}
+
+	private resetScrollReport(): void {
+		this.lastRenderedScroll = 0;
+		this.lastMaxScroll = 0;
+		this.renderedScrollForIndex = -1;
 	}
 
 	/**
@@ -189,7 +222,18 @@ export class PreviewPane implements StatefulView<PreviewPaneProps>, Component {
 		const fullBlock = this.previewBlock.blockHeight(width, selectedIndex, mode);
 		if (allowance === undefined || options.length + STACKED_GAP_ROWS + fullBlock <= allowance) {
 			return {
-				lines: [...options, ...gap, ...this.previewBlock.renderBlock(width, selectedIndex, mode, affordance)],
+				lines: [
+					...options,
+					...gap,
+					...this.previewBlock.renderBlock(
+						width,
+						selectedIndex,
+						mode,
+						affordance,
+						undefined,
+						this.props.previewScroll ?? 0,
+					),
+				],
 				focus,
 			};
 		}
@@ -200,7 +244,14 @@ export class PreviewPane implements StatefulView<PreviewPaneProps>, Component {
 			Math.min(fullBlock, allowance - STACKED_GAP_ROWS - Math.min(options.length, optionsFloor));
 		const roomy = previewRowsWith(focusRows + 2);
 		const previewRows = roomy >= MIN_BOX_ROWS ? roomy : previewRowsWith(focusRows);
-		const block = this.previewBlock.renderBlock(width, selectedIndex, mode, affordance, previewRows);
+		const block = this.previewBlock.renderBlock(
+			width,
+			selectedIndex,
+			mode,
+			affordance,
+			previewRows,
+			this.props.previewScroll ?? 0,
+		);
 		const optionRows = allowance - (block.length > 0 ? STACKED_GAP_ROWS + block.length : 0);
 		const windowed = windowLines(options, Math.max(1, optionRows), focus, this.theme);
 		return {
@@ -304,6 +355,7 @@ export class PreviewPane implements StatefulView<PreviewPaneProps>, Component {
 			mode,
 			this.notesAffordance(),
 			maxRows,
+			this.props.previewScroll ?? 0,
 		);
 		const boxWidth = Math.max(1, visibleWidth(contentLines[0] ?? ""));
 		const boxAlignedPad = Math.max(PREVIEW_PADDING_LEFT, colWidth - boxWidth);

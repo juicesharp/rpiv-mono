@@ -98,6 +98,14 @@ export class PreviewBlockRenderer {
 	private readonly theme: Theme;
 	private readonly cache: MarkdownContentCache;
 	private readonly notesKey: string;
+	/**
+	 * Offset the last `renderBlock` actually used after clamping to the real overflow (0 when
+	 * that render had none). Read by `PreviewPane` so the session can clamp scrolling to what
+	 * was really rendered.
+	 */
+	lastClampedScroll = 0;
+	/** Rows the last rendered block could still scroll: content rows beyond its fitted window. */
+	lastMaxScroll = 0;
 
 	constructor(config: PreviewBlockRendererConfig) {
 		this.theme = config.theme;
@@ -134,6 +142,11 @@ export class PreviewBlockRenderer {
 	 * the option carries a preview; the row is emitted (empty when gated) whenever the block keeps
 	 * it, so the row count only depends on the fit. Under a `maxRows` allowance the box always closes and its bottom border
 	 * counts the lines left out; with no room for a box the block is empty.
+	 *
+	 * `scrollOffset` (rows, clamped to the real overflow) scrolls the box body when the rendered
+	 * preview is taller than the rows the box was fitted to: the bottom border then reports what
+	 * is hidden above / below the window. The fitted row count — and therefore the block height —
+	 * is unaffected. Absent means offset 0 (from the top).
 	 */
 	renderBlock(
 		width: number,
@@ -141,17 +154,28 @@ export class PreviewBlockRenderer {
 		mode: PreviewLayoutMode,
 		affordance: NotesAffordance,
 		maxRows?: number,
+		scrollOffset = 0,
 	): string[] {
 		const maxInnerWidth = innerWidthFor(width);
 		const raw = this.cache.bodyFor(optionIndex, maxInnerWidth);
 		const fit = fitBlock(raw.length, mode, maxRows);
-		if (!fit) return [];
-		const hidden = raw.length - fit.contentRows;
-		const contentLines = hidden > 0 ? raw.slice(0, fit.contentRows) : raw;
+		if (!fit) {
+			this.lastClampedScroll = 0;
+			this.lastMaxScroll = 0;
+			return [];
+		}
+		const maxScroll = Math.max(0, raw.length - fit.contentRows);
+		const offset = Math.max(0, Math.min(scrollOffset, maxScroll));
+		this.lastClampedScroll = offset;
+		this.lastMaxScroll = maxScroll;
+		const contentLines = maxScroll > 0 ? raw.slice(offset, offset + fit.contentRows) : raw;
 
 		const { boxWidth } = computeBoxDimensions(contentLines, maxInnerWidth);
 		const colorFn = (s: string) => this.theme.fg("accent", s);
-		const boxedLines = renderBorderedBox(contentLines, boxWidth, colorFn, hidden);
+		const boxedLines = renderBorderedBox(contentLines, boxWidth, colorFn, maxScroll, {
+			above: offset,
+			below: maxScroll - offset,
+		});
 		if (!fit.affordance) return boxedLines;
 
 		const text =

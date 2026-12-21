@@ -100,6 +100,7 @@ function makeConfig(over: MakeConfigOverrides = {}): DialogParts {
 		notesByTab: new Map(),
 		submitChoiceIndex: 0,
 		notesDraft: "",
+		previewScroll: 0,
 		collapsed: false,
 	};
 	const previewPane = over.previewPane ?? stubPreviewPane(["<PREVIEW>"]);
@@ -280,6 +281,7 @@ describe("Dialog overflow — submit tab", () => {
 			notesByTab: new Map(),
 			submitChoiceIndex: 0,
 			notesDraft: "",
+			previewScroll: 0,
 			collapsed: false,
 			...over,
 		};
@@ -502,6 +504,7 @@ describe("Dialog overflow — notes open on the Submit tab (NFR-2)", () => {
 			notesByTab: new Map(),
 			submitChoiceIndex: 0,
 			notesDraft: "",
+			previewScroll: 0,
 			collapsed: false,
 			...over,
 		};
