@@ -98,6 +98,7 @@ function makeConfig(over: MakeConfigOverrides = {}): DialogParts {
 		notesByTab: new Map(),
 		submitChoiceIndex: 0,
 		notesDraft: "",
+		previewScroll: 0,
 		collapsed: false,
 	};
 	const previewPane = over.previewPane ?? stubPreviewPane(["<PREVIEW>"]);
@@ -222,6 +223,7 @@ describe("makeDialog — multi-question (question tab)", () => {
 			notesByTab: new Map(),
 			submitChoiceIndex: 0,
 			notesDraft: "",
+			previewScroll: 0,
 			collapsed: false,
 		};
 		const mso = new MultiSelectView(theme, multiQ);
@@ -263,6 +265,7 @@ describe("makeDialog — multi-question (question tab)", () => {
 					notesByTab: new Map(),
 					submitChoiceIndex: 0,
 					notesDraft: "",
+					previewScroll: 0,
 					collapsed: false,
 				},
 			}),
@@ -310,6 +313,7 @@ describe("makeDialog — multi-question (question tab)", () => {
 					notesByTab: new Map(),
 					submitChoiceIndex: 0,
 					notesDraft: "",
+					previewScroll: 0,
 					collapsed: false,
 				},
 			}),
@@ -338,6 +342,7 @@ describe("makeDialog — multi-question (question tab)", () => {
 				notesByTab: new Map(),
 				submitChoiceIndex: 0,
 				notesDraft: "",
+				previewScroll: 0,
 				collapsed: false,
 			},
 		});
@@ -369,6 +374,7 @@ describe("makeDialog — multi-question (question tab)", () => {
 			notesByTab: new Map(),
 			submitChoiceIndex: 0,
 			notesDraft: "",
+			previewScroll: 0,
 			collapsed: false,
 		};
 		const mso = new MultiSelectView(theme, multiQ);
@@ -422,6 +428,7 @@ describe("makeDialog — Submit tab", () => {
 			notesByTab: new Map(),
 			submitChoiceIndex: 0,
 			notesDraft: "",
+			previewScroll: 0,
 			collapsed: false,
 			...over,
 		};
@@ -640,6 +647,7 @@ describe("makeDialog — width safety", () => {
 							notesByTab: new Map(),
 							submitChoiceIndex: 0,
 							notesDraft: "",
+							previewScroll: 0,
 							collapsed: false,
 						},
 					}),
@@ -704,6 +712,7 @@ describe("makeDialog — body residual padding", () => {
 			notesByTab: new Map(),
 			submitChoiceIndex: 0,
 			notesDraft: "",
+			previewScroll: 0,
 			collapsed: false,
 		};
 		const stateTab1: DialogState = { ...stateTab0, currentTab: 1 };

@@ -44,6 +44,7 @@ export function makeQuestionnaireState(over: Partial<QuestionnaireState> = {}): 
 		notesByTab: over.notesByTab ?? new Map(),
 		submitChoiceIndex: over.submitChoiceIndex ?? 0,
 		notesDraft: over.notesDraft ?? "",
+		previewScroll: over.previewScroll ?? 0,
 		collapsed: over.collapsed ?? false,
 	};
 }

@@ -25,6 +25,14 @@ export interface QuestionnaireState {
 	/** Canonical mirror of the in-flight notes editor; runtime mirrors after `forward_notes_keystroke`. */
 	notesDraft: string;
 	/**
+	 * Scroll offset (rows) into the focused option's preview body when its content overflows
+	 * the rows the box was fitted to (#210). Reset to 0 on row navigation, tab switches and
+	 * entering the notes editor; the view clamps it to the real overflow, because the pure
+	 * reducer cannot know rendered heights — see `preview_scroll` in `key-router.ts` /
+	 * `state-reducer.ts`.
+	 */
+	previewScroll: number;
+	/**
 	 * Collapsed mode: the questionnaire gets out of the way so the agent transcript behind
 	 * the bottom-anchored overlay becomes readable. Toggled by the configured collapse key
 	 * from any state; while true, every keystroke except cancel is swallowed (see
@@ -64,4 +72,11 @@ export interface QuestionnaireRuntime {
 	collapseKey: string;
 	/** Key that opens the notes editor (`resolveNotesKey` output: `"n"` by default). */
 	notesKey: string;
+	/**
+	 * Rows the focused option's preview could still scroll in the last rendered frame (its
+	 * content rows beyond the fitted window), or `undefined` when that frame did not render a
+	 * preview for the focused row. Lets the router clamp scrolling at the real bottom instead
+	 * of accumulating phantom rows the opposite key would have to pay back.
+	 */
+	previewMaxScroll: number | undefined;
 }

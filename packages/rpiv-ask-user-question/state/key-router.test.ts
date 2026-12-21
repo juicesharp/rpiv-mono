@@ -59,6 +59,7 @@ function makeState(over: Partial<QuestionnaireState> = {}): QuestionnaireState {
 		notesByTab: new Map<number, string>(),
 		submitChoiceIndex: 0,
 		notesDraft: "",
+		previewScroll: 0,
 		collapsed: false,
 		...over,
 	};
@@ -80,6 +81,7 @@ function makeRuntime(over: Partial<QuestionnaireRuntime> = {}): QuestionnaireRun
 		items,
 		collapseKey: "ctrl+]",
 		notesKey: "n",
+		previewMaxScroll: undefined,
 		...over,
 	};
 }
@@ -1133,5 +1135,58 @@ describe("routeKey — collapse/expand (Ctrl+] toggle + collapsed-mode lockout)"
 
 		expect(() => routeKey(BYTE_CTRL_RBRACKET, makeState(), runtime as QuestionnaireRuntime)).not.toThrow();
 		expect(routeKey(BYTE_CTRL_RBRACKET, makeState(), runtime as QuestionnaireRuntime)).toEqual({ kind: "ignore" });
+	});
+});
+
+describe("routeKey — preview scrolling", () => {
+	// Shift+arrows: unbound in Pi by default (`tui.altScreen.lineUp` / `lineDown` ship with
+	// no keys), unlike PageUp/PageDown, which fullscreen Pi takes for the transcript (#253).
+	const SHIFT_UP = "\x1b[1;2A";
+	const SHIFT_DOWN = "\x1b[1;2B";
+
+	it("steps the focused option's preview in both directions", () => {
+		expect(routeKey(SHIFT_DOWN, makeState(), makeRuntime())).toEqual({ kind: "preview_scroll", offset: 10 });
+		expect(routeKey(SHIFT_UP, makeState({ previewScroll: 25 }), makeRuntime())).toEqual({
+			kind: "preview_scroll",
+			offset: 15,
+		});
+	});
+
+	it("never steps past the overflow the last frame reported", () => {
+		const runtime = makeRuntime({ previewMaxScroll: 20 });
+		expect(routeKey(SHIFT_DOWN, makeState({ previewScroll: 18 }), runtime)).toEqual({
+			kind: "preview_scroll",
+			offset: 20,
+		});
+		// A stored offset beyond a box that shrank is clamped before stepping, both ways.
+		expect(routeKey(SHIFT_DOWN, makeState({ previewScroll: 40 }), runtime)).toEqual({
+			kind: "preview_scroll",
+			offset: 20,
+		});
+		expect(routeKey(SHIFT_UP, makeState({ previewScroll: 40 }), runtime)).toEqual({
+			kind: "preview_scroll",
+			offset: 10,
+		});
+	});
+
+	it("plain arrows keep navigating rows", () => {
+		expect(routeKey(sentinel(KEY.DOWN), makeState(), makeRuntime()).kind).toBe("nav");
+		expect(routeKey(sentinel(KEY.UP), makeState(), makeRuntime()).kind).toBe("nav");
+		expect(routeKey(SHIFT_DOWN, makeState(), makeRuntime()).kind).not.toBe("nav");
+	});
+
+	it("does not scroll where no preview is reachable", () => {
+		const multi = makeRuntime({ questions: [makeQuestion({ multiSelect: true })], isMulti: false });
+		const cases: [QuestionnaireState, QuestionnaireRuntime][] = [
+			[makeState(), multi],
+			[makeState({ notesVisible: true }), makeRuntime()],
+			[makeState({ inputMode: true }), makeRuntime()],
+			[makeState({ collapsed: true }), makeRuntime()],
+			[makeState({ currentTab: 2 }), makeRuntime()],
+		];
+		for (const [state, runtime] of cases) {
+			expect(routeKey(SHIFT_DOWN, state, runtime).kind).not.toBe("preview_scroll");
+			expect(routeKey(SHIFT_UP, state, runtime).kind).not.toBe("preview_scroll");
+		}
 	});
 });

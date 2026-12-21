@@ -54,6 +54,7 @@ function initialState(): QuestionnaireState {
 		notesByTab: new Map(),
 		submitChoiceIndex: 0,
 		notesDraft: "",
+		previewScroll: 0,
 		collapsed: false,
 	};
 }
@@ -257,7 +258,24 @@ export class QuestionnaireSession {
 			items: this.itemsByTab[this.state.currentTab] ?? [],
 			collapseKey: this.collapseKey,
 			notesKey: this.notesKey,
+			previewMaxScroll: this.previewMaxScrollFor(),
 		};
+	}
+
+	/**
+	 * Rows the focused option's preview could still scroll in the last rendered frame, or
+	 * `undefined` when no preview was rendered for the focused row (notes editor, inline input,
+	 * collapsed, a non-option row, or a frame not painted yet) — the router then falls back to a
+	 * plain step and the renderer clamps.
+	 */
+	private previewMaxScrollFor(): number | undefined {
+		const s = this.state;
+		if (s.inputMode || s.notesVisible || s.collapsed) return undefined;
+		const q = this.questions[s.currentTab];
+		if (!q || q.multiSelect === true) return undefined;
+		const item = this.itemsByTab[s.currentTab]?.[s.optionIndex];
+		if (item?.kind !== "option") return undefined;
+		return this.viewAdapter.lastRenderedPreviewMaxScroll(s.optionIndex, s.currentTab);
 	}
 
 	private applyContext(): ApplyContext {

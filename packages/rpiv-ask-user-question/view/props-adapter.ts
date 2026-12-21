@@ -99,6 +99,19 @@ export class QuestionnairePropsAdapter {
 	}
 
 	/**
+	 * Render-report channel for preview scrolling: rows the active pane's last render could still
+	 * scroll for `optionIndex`, or `undefined` when that frame did not render a preview for it
+	 * (a row navigated to but not yet painted, a hidden pane, or an empty box). The session reads
+	 * it before dispatching a key so the router clamps at the real bottom.
+	 */
+	lastRenderedPreviewMaxScroll(optionIndex: number, currentTab: number): number | undefined {
+		const paneIndex = selectActivePreviewPaneIndex(currentTab, this.questions.length);
+		const pane = this.tabsByIndex[paneIndex]?.preview ?? this.tabsByIndex[0]?.preview;
+		if (!pane || pane.renderedScrollForIndex !== optionIndex) return undefined;
+		return pane.lastMaxScroll;
+	}
+
+	/**
 	 * Invalidates every owned renderable. Called by the session in place of
 	 * the old `dialog.invalidate()` forwarding chain — DialogView no longer
 	 * reaches into siblings (tabBar, notesInput, activePreviewPane).

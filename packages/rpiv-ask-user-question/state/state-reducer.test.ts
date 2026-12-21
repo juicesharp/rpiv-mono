@@ -7,7 +7,7 @@ import {
 	makeQuestionnaireState as makeState,
 } from "../test-fixtures.ts";
 import type { QuestionAnswer, QuestionData } from "../tool/types.ts";
-import type { QuestionnaireAction } from "./key-router.ts";
+import { PREVIEW_SCROLL_MAX, type QuestionnaireAction } from "./key-router.ts";
 import { type Effect, reduce } from "./state-reducer.ts";
 
 describe("reduce — nav", () => {
@@ -676,5 +676,34 @@ describe("reduce — global note at the Submit-tab pseudo-index", () => {
 		// Returning to the Submit tab reseeds the global draft from notesByTab[2].
 		expect(s.currentTab).toBe(2);
 		expect(s.notesDraft).toBe("keep me");
+	});
+});
+
+describe("reduce — preview_scroll", () => {
+	it("moves the offset and clamps at both ends", () => {
+		expect(reduce(makeState(), { kind: "preview_scroll", offset: 10 }, makeCtx()).state.previewScroll).toBe(10);
+		expect(
+			reduce(makeState({ previewScroll: 5 }), { kind: "preview_scroll", offset: -10 }, makeCtx()).state
+				.previewScroll,
+		).toBe(0);
+		expect(
+			reduce(makeState(), { kind: "preview_scroll", offset: PREVIEW_SCROLL_MAX + 500 }, makeCtx()).state
+				.previewScroll,
+		).toBe(PREVIEW_SCROLL_MAX);
+	});
+
+	it("is a no-op when the offset does not change", () => {
+		const s = makeState({ previewScroll: 10 });
+		const r = reduce(s, { kind: "preview_scroll", offset: 10 }, makeCtx());
+		expect(r.state).toBe(s);
+		expect(r.effects).toEqual([]);
+	});
+
+	it("resets on row navigation, tab switch and entering notes", () => {
+		const scrolled = makeState({ previewScroll: 20 });
+		expect(reduce(scrolled, { kind: "nav", nextIndex: 1, inputValue: "" }, makeCtx()).state.previewScroll).toBe(0);
+		const twoQuestions = makeCtx({ questions: [makeQuestion(), makeQuestion()] });
+		expect(reduce(scrolled, { kind: "tab_switch", nextTab: 1 }, twoQuestions).state.previewScroll).toBe(0);
+		expect(reduce(scrolled, { kind: "notes_enter" }, makeCtx()).state.previewScroll).toBe(0);
 	});
 });
