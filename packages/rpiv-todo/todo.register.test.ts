@@ -2,7 +2,14 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { createMockCtx, createMockPi, makeTheme } from "@juicesharp/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { __resetState, registerTodoTool, setActiveRenderSession, type TaskDetails, TOOL_NAME } from "./todo.ts";
+import {
+	__resetState,
+	registerTodoTool,
+	setActiveRenderSession,
+	type TaskChangeDetails,
+	type TaskDetails,
+	TOOL_NAME,
+} from "./todo.ts";
 import { STATE_ENTRY_TYPE } from "./tool/types.ts";
 
 const theme = makeTheme() as unknown as Theme;
@@ -93,8 +100,11 @@ describe("registerTodoTool — execute mutates module state", () => {
 		expect(r?.content[0]).toMatchObject({
 			text: "Created #1: Inspect existing implementation (pending)\nCreated #2: Add tests for batch create (pending)",
 		});
-		const d = r?.details as TaskDetails;
-		expect(d.tasks.map((t) => t.subject)).toEqual(["Inspect existing implementation", "Add tests for batch create"]);
+		const d = r?.details as TaskChangeDetails;
+		expect(d.changedTasks.map((t) => t.subject)).toEqual([
+			"Inspect existing implementation",
+			"Add tests for batch create",
+		]);
 		expect(d.nextId).toBe(3);
 	});
 
@@ -110,7 +120,7 @@ describe("registerTodoTool — execute mutates module state", () => {
 });
 
 describe("registerTodoTool — execute persists a state entry for every state change", () => {
-	it("appends the call's details snapshot as a state entry on create / update / delete / clear", async () => {
+	it("appends the call's details as a state entry on create / update / delete / clear", async () => {
 		const { tool, captured } = setup();
 		const results = [
 			await call(tool, { action: "create", subject: "a" }),
@@ -213,6 +223,26 @@ describe("registerTodoTool — renderCall", () => {
 });
 
 describe("registerTodoTool — renderResult", () => {
+	it.each([
+		["create", {}],
+		["update", { id: 1 }],
+		["delete", { id: 1 }],
+	])("echoes the status of a %s result saved with the whole list by an earlier version", (action, params) => {
+		const { tool } = setup();
+		const tasks = [{ id: 1, subject: "a", status: "in_progress" }];
+		const result = { content: [], details: { action, params, tasks, nextId: 2 } };
+		const node = tool.renderResult?.(result as never, {} as never, theme, undefined as never) as unknown as Text;
+		expect((node as unknown as { text: string }).text).toContain("◐");
+	});
+
+	it("an update that changed nothing still echoes the task's status", async () => {
+		const { tool } = setup();
+		await call(tool, { action: "create", subject: "a" });
+		const r = await call(tool, { action: "update", id: 1, subject: "a" });
+		const node = tool.renderResult?.(r as never, {} as never, theme, undefined as never) as unknown as Text;
+		expect((node as unknown as { text: string }).text).toContain("pending");
+	});
+
 	it("create renders the new task's status label (pending)", async () => {
 		const { tool } = setup();
 		const r = await call(tool, { action: "create", subject: "a" });

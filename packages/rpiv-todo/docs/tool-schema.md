@@ -99,10 +99,10 @@ tasks' `blockedBy` arrays.
 ```ts
 {
   content: [{ type: "text", text: string }], // human-readable summary of the op
-  details: {                                 // full snapshot — replay reads this back
+  details: {                                 // what replay reads back
     action: TaskAction,
     params: Record<string, unknown>,
-    tasks: Array<{
+    changedTasks: Array<{                    // only the tasks this call created or updated
       id: number,
       subject: string,
       description?: string,
@@ -118,22 +118,28 @@ tasks' `blockedBy` arrays.
 }
 ```
 
+`clear` returns `tasks: []`, the whole list, in place of `changedTasks`.
+
 ## Persistence
 
-`details` is the persistence format. Every successful call embeds the complete
-post-mutation snapshot. Every call that changes the list (`create`, `delete`,
-`clear`, or an `update` that changed something) also saves the same `details`
-object as a `rpiv-todo-state` custom entry on the session branch. Custom entries
-are never sent to the model.
+`details` is the persistence format. Every call that changes the list (`create`,
+`delete`, `clear`, or an `update` that changed something) also saves the same
+`details` object as a `rpiv-todo-state` custom entry on the session branch.
+Custom entries are never sent to the model.
 
 The custom entry matters when `todo` is called from another tool, such as a Pi
 codemode script: Pi records that call only as a short summary on the outer
 tool's result, so its own `details` never reach the branch.
 
-The session-lifecycle handlers rebuild state by walking the branch and taking
-the last `rpiv-todo-state` snapshot. Sessions saved before these entries existed
-fall back to the last `todo` tool result's `details`. Either way, tasks survive
+The session-lifecycle handlers rebuild state by walking the branch in order. An
+entry with `tasks` replaces the whole list; one with `changedTasks` puts those
+tasks into it by `id`. Versions up to 2.16.0 saved `tasks` at every change, and
+sessions from before these entries existed have it only in the `todo` tool
+results' `details`. Changes made since apply on top of either, so tasks survive
 `/reload`, `/resume`, `/tree` and compaction without any disk writes.
+
+An entry with a malformed task is skipped. The tasks it held then stay as they
+were before it, until the next change to each of them.
 
 ## Content strings
 

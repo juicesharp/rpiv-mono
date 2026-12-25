@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **A change saves only the tasks it changed, so long lists no longer fill the session file.** Every `rpiv-todo-state` entry, and the `details` of every `todo` result, held the whole list, so each change took more space as the list grew. They now hold `changedTasks` in place of `tasks`; only `clear` still saves `tasks`, its empty list. Sessions saved by earlier versions restore as before. Code that reads `tasks` from either place has to put `changedTasks` together by id, in branch order, and an earlier rpiv-todo cannot restore a list saved this way.
+
 ## [2.16.0] - 2026-11-26
 
 ### Added

@@ -55,8 +55,9 @@ export function getState(sessionId), getTodos(sessionId), getNextId(sessionId); 
 // getRenderState() = slotFor(activeRenderSession); setActiveRenderSession(id) claimed once by
 // first UI start; getActiveRenderSession() read by the index.ts sid-gate; clearActiveRenderSession() on teardown.
 
-// state/replay.ts — pure: walk branch, return fresh TaskState (last-writer-wins). Last
-// `rpiv-todo-state` custom entry wins; branches without one fall back to `todo` toolResult details.
+// state/replay.ts — pure: walk branch, return fresh TaskState. `rpiv-todo-state` custom entries apply in
+// order (`tasks` replaces the list, `changedTasks` goes in by id); before the first one, `todo` toolResult
+// details of older sessions count.
 export function replayFromBranch(ctx): TaskState;
 ```
 
@@ -91,7 +92,7 @@ pi.on("session_start", async (_e, ctx) => {
 - **NO replay from `tool_execution_end`** — `message_end` runs after, so the branch is stale; the widget reads live state via `getRenderState()` (the ctx-less foreground slot — `import { getRenderState } from "./state/store.ts"`) instead
 - **`TOOL_NAME`, `STATE_ENTRY_TYPE` and `WIDGET_KEY` are preserved verbatim** — renaming breaks session-history replay and persisted UI state
 - **Delete is a tombstone** (`status: "deleted"`, terminal) — preserves ids so historic `blockedBy` references still resolve
-- **NO disk persistence** — state derives entirely from the session branch via the `details` envelope: `todo.ts` `execute()` also appends it as a `rpiv-todo-state` custom entry (`pi.appendEntry`) for every state change (`changesState(op)`), because a call made through another tool (`ctx.executeTool`, e.g. codemode) never lands as a standalone `toolResult` — Pi's codemode persists its `store()` the same way
+- **NO disk persistence** — state derives entirely from the session branch via the `details` envelope, which holds only the tasks the call changed: `todo.ts` `execute()` also appends it as a `rpiv-todo-state` custom entry (`pi.appendEntry`) for every state change (`changesState(op)`), because a call made through another tool (`ctx.executeTool`, e.g. codemode) never lands as a standalone `toolResult` — Pi's codemode persists its `store()` the same way
 - **Mutation goes through `store.ts`** — reducer is pure; only `commitState` / `replaceState` / `evictSession` / `__resetState` write the session-slot Map (all keyed by sid); `setActiveRenderSession` / `clearActiveRenderSession` move the foreground pointer (a distinct concept, not a task-state writer)
 - **`session_compact`/`session_tree` share one extracted `replayAndRefresh` handler** (`index.ts`) — swallows ONLY the known stale-ctx error (`isStaleCtxError`: auto-compaction races session disposal); other errors are real replay bugs and propagate; the overlay refresh is sid-gated to the foreground
 - **Overlay teardown is try/finally** — `session_shutdown` always evicts the slot; the foreground's own shutdown (or an unknown/stale sid `""`, treated as foreground) then runs `todoOverlay?.dispose()` with `todoOverlay = undefined` + `clearActiveRenderSession()` in `finally` — `dispose()` can throw on a stale ui proxy, and a surviving pointer would target the already-evicted slot (overlay silently renders empty)
