@@ -4,7 +4,14 @@ import { formatStatusLabel } from "../state/i18n-bridge.ts";
 import { selectTaskSubjectById } from "../state/selectors.ts";
 import type { TaskState } from "../state/state.ts";
 import { sanitizeTerminalText } from "../tool/sanitize.ts";
-import type { Task, TaskAction, TaskDetails, TaskMutationParams, TaskStatus } from "../tool/types.ts";
+import type {
+	Task,
+	TaskAction,
+	TaskChangeDetails,
+	TaskDetails,
+	TaskMutationParams,
+	TaskStatus,
+} from "../tool/types.ts";
 
 // Re-export so legacy import paths (todo.ts, tests) continue to resolve;
 // the canonical definition lives in the i18n bridge.
@@ -140,7 +147,7 @@ export function renderTodoResult(result: ToolResultView, theme: Theme, isError =
 	const failure = failureReason(result, isError);
 	if (failure !== undefined) return new Text(theme.fg("error", failure ? `✗ ${failure}` : "✗"), 0, 0);
 
-	const status = echoedStatus(result.details as TaskDetails | undefined);
+	const status = echoedStatus(result.details as TaskDetails | TaskChangeDetails | undefined);
 	if (status) {
 		return new Text(theme.fg(STATUS_COLOR[status], `${STATUS_GLYPH[status]} ${formatStatusLabel(status)}`), 0, 0);
 	}
@@ -162,16 +169,17 @@ function failureReason(result: ToolResultView, isError: boolean): string | undef
 }
 
 /** Status the result card echoes: the task the call created, updated or deleted. */
-function echoedStatus(details: TaskDetails | undefined): TaskStatus | undefined {
+function echoedStatus(details: TaskDetails | TaskChangeDetails | undefined): TaskStatus | undefined {
 	if (!details) return undefined;
+	const tasks = "tasks" in details ? details.tasks : details.changedTasks;
 	const params = details.params as TaskMutationParams;
 	switch (details.action) {
 		case "create":
-			return details.tasks.at(-1)?.status;
+			return tasks.at(-1)?.status;
 		case "update":
-			return params.status ?? details.tasks.find((t) => t.id === params.id)?.status;
+			return params.status ?? tasks.find((t) => t.id === params.id)?.status;
 		case "delete":
-			return details.tasks.find((t) => t.id === params.id)?.status;
+			return tasks.find((t) => t.id === params.id)?.status;
 		case "list":
 		case "get":
 		case "clear":

@@ -224,6 +224,40 @@ describe("replayFromBranch — state entries", () => {
 		expect(replayFromBranch(ctx).tasks[0]?.subject).toBe("legacy");
 	});
 
+	const change = (changedTasks: Task[], nextId: number) => ({ action: "update", params: {}, changedTasks, nextId });
+
+	it.each([
+		["state entries", stateEntry],
+		["tool results only", todoResult],
+	])("applies changes on top of a whole list saved by an earlier version (%s)", (_source, saved) => {
+		const ctx = createMockCtx({
+			branch: [
+				saved(snap([taskFixture(1, "A")], 2)),
+				saved(snap([taskFixture(1, "A"), taskFixture(2, "B")], 3)),
+				stateEntry(change([taskFixture(1, "A", { status: "completed" })], 3)),
+				stateEntry(change([taskFixture(3, "C")], 4)),
+			],
+		});
+		expect(replayFromBranch(ctx)).toEqual({
+			tasks: [taskFixture(1, "A", { status: "completed" }), taskFixture(2, "B"), taskFixture(3, "C")],
+			nextId: 4,
+		});
+	});
+
+	it("skips a malformed change and applies the ones after it", () => {
+		const ctx = createMockCtx({
+			branch: [
+				stateEntry(change([taskFixture(1, "A"), taskFixture(2, "B")], 3)),
+				stateEntry({ changedTasks: ["[output-policy: array truncated]"], nextId: 3 }),
+				stateEntry(change([taskFixture(2, "B", { status: "completed" })], 3)),
+			],
+		});
+		expect(replayFromBranch(ctx)).toEqual({
+			tasks: [taskFixture(1, "A"), taskFixture(2, "B", { status: "completed" })],
+			nextId: 3,
+		});
+	});
+
 	it("restores a cleared list from its empty snapshot instead of resurrecting tasks", () => {
 		const ctx = createMockCtx({
 			branch: [stateEntry(snap([taskFixture(1, "gone")], 2)), stateEntry(snap([], 1))],

@@ -24,7 +24,7 @@ export const TOOL_LABEL = "Todo";
 export const COMMAND_NAME = "todos";
 
 /**
- * Custom session-entry type carrying the `details` snapshot of every
+ * Custom session-entry type carrying the `details` of every
  * state-changing `todo` call — the replay source that survives calls made
  * through another tool (`ctx.executeTool`, e.g. Pi's codemode), whose results
  * never land on the branch as standalone `toolResult` messages. Persistence key
@@ -59,9 +59,9 @@ export interface Task {
 }
 
 /**
- * Persistence + replay snapshot. Every successful `todo` tool call returns this
- * shape under `details`; `state/replay.ts` reads the latest one from the branch
- * to reconstruct module state. Field order and field names are pinned by
+ * Persistence + replay snapshot: the whole list. `clear` saves its empty list
+ * this way, and versions up to 2.16 saved every change this way. Replay lets it
+ * replace everything before it. Field order and field names are pinned by
  * cross-version replay compatibility.
  */
 export interface TaskDetails {
@@ -70,6 +70,16 @@ export interface TaskDetails {
 	tasks: Task[];
 	nextId: number;
 	error?: string;
+}
+
+/**
+ * What every other `todo` call returns under `details`, and saves when it
+ * changed something: only the tasks it created or updated, each one complete.
+ * Replay puts them into the list by id. A field of its own, so that a reader of
+ * `tasks` never takes these for the whole list.
+ */
+export interface TaskChangeDetails extends Omit<TaskDetails, "tasks"> {
+	changedTasks: Task[];
 }
 
 /**

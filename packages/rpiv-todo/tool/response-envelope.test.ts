@@ -131,20 +131,20 @@ describe("formatContent", () => {
 });
 
 describe("buildToolResult", () => {
-	it("envelope.details mirrors the canonical TaskDetails shape on success", () => {
-		const state = stateWith(t({ id: 1, subject: "alpha" }));
-		const env = buildToolResult("create", { subject: "alpha" }, state, { kind: "create", taskIds: [1] });
+	it("envelope.details carries only the tasks the call changed", () => {
+		const previous = stateWith(t({ id: 1, subject: "alpha" }));
+		const beta = t({ id: 2, subject: "beta" });
+		const state = stateWith(...previous.tasks, beta);
+		const env = buildToolResult("create", { subject: "beta" }, state, { kind: "create", taskIds: [2] }, previous);
 		expect(env).toEqual({
-			content: [{ type: "text", text: "Created #1: alpha (pending)" }],
-			details: { action: "create", params: { subject: "alpha" }, tasks: state.tasks, nextId: state.nextId },
+			content: [{ type: "text", text: "Created #2: beta (pending)" }],
+			details: { action: "create", params: { subject: "beta" }, changedTasks: [beta], nextId: 3 },
 		});
 	});
 
 	it("envelope.details carries error message on op.kind === 'error'", () => {
-		const env = buildToolResult("create", { subject: "" }, stateWith(), {
-			kind: "error",
-			message: "subject required for create",
-		});
+		const op: Op = { kind: "error", message: "subject required for create" };
+		const env = buildToolResult("create", { subject: "" }, stateWith(), op, stateWith());
 		expect(env.details.error).toBe("subject required for create");
 		expect(env.content[0].text).toBe("Error: subject required for create");
 	});

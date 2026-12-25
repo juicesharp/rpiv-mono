@@ -12,7 +12,7 @@
  * a second copy outside Vitest, whose coverage merges badly with this one.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, type JsonObject } from "@earendil-works/pi-ai";
@@ -123,6 +123,38 @@ describe("todo calls made through codemode survive session replay (#290)", () =>
 			await closeSession(resumed);
 		}
 	}
+
+	/** What `todo` left in the session file: one string per state entry and per result's `details`. */
+	function savedRecords(): string[] {
+		const [file] = readdirSync(sessionDir);
+		return readFileSync(join(sessionDir, file!), "utf8")
+			.trim()
+			.split("\n")
+			.map((line) => JSON.parse(line))
+			.filter((e) => e.customType === "rpiv-todo-state" || e.message?.toolName === "todo")
+			.map((e) => JSON.stringify(e.data ?? e.message.details));
+	}
+
+	it("saves a change without the tasks it left alone, and restores the whole list", async () => {
+		const listed = await listAfterResume([
+			toolCall("todo", { action: "create", tasks: [{ subject: "Untouched" }, { subject: "Worked on" }] }),
+			toolCall("todo", { action: "update", id: 2, status: "in_progress" }),
+			codemode(`text(await tools.todo({ action: "update", id: 2, status: "completed" }));`),
+			toolCall("todo", { action: "create", subject: "Added later" }),
+		]);
+		expect(listed).toBe("[pending] #1 Untouched\n[completed] #2 Worked on\n[pending] #3 Added later");
+		// The direct create saves its tasks in the entry and in its result; nothing after it repeats #1.
+		expect(savedRecords().filter((record) => record.includes('"id":1'))).toHaveLength(2);
+	});
+
+	it("starts over from a cleared list", async () => {
+		const listed = await listAfterResume([
+			toolCall("todo", { action: "create", tasks: [{ subject: "Old A" }, { subject: "Old B" }] }),
+			toolCall("todo", { action: "clear" }),
+			toolCall("todo", { action: "create", subject: "New A" }),
+		]);
+		expect(listed).toBe("[pending] #1 New A");
+	});
 
 	it("restores tasks created and updated only through codemode", async () => {
 		const listed = await listAfterResume([

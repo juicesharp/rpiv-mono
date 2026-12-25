@@ -1,8 +1,8 @@
 import type { TaskState } from "../state/state.ts";
-import type { Op } from "../state/state-reducer.ts";
+import { type Op, selectChangedTasks } from "../state/state-reducer.ts";
 import { deriveBlocks } from "../state/task-graph.ts";
 import { sanitizeTerminalText } from "./sanitize.ts";
-import type { Task, TaskAction, TaskDetails, TaskMutationParams } from "./types.ts";
+import type { Task, TaskAction, TaskChangeDetails, TaskDetails, TaskMutationParams } from "./types.ts";
 
 /**
  * Format a single task as a `[status] #id subject [(activeForm)] [⛓ #dep,…]`
@@ -79,8 +79,8 @@ export function formatContent(op: Op, state: TaskState): string {
 
 /**
  * Build the LLM-facing tool envelope after the store has committed the
- * reducer's new state. `details` is the persistence + replay snapshot —
- * `state/replay.ts` consumes this exact shape on session lifecycle events.
+ * reducer's new state. `details` is what `state/replay.ts` rebuilds the list
+ * from: the tasks this call changed, or the empty list after `clear`.
  *
  * Mirrors `packages/rpiv-ask-user-question/tool/response-envelope.ts:13-47`.
  */
@@ -89,12 +89,13 @@ export function buildToolResult(
 	params: TaskMutationParams,
 	state: TaskState,
 	op: Op,
-): { content: Array<{ type: "text"; text: string }>; details: TaskDetails } {
+	previous: TaskState,
+): { content: Array<{ type: "text"; text: string }>; details: TaskDetails | TaskChangeDetails } {
 	const text = formatContent(op, state);
-	const details: TaskDetails = {
+	const details: TaskDetails | TaskChangeDetails = {
 		action,
 		params: params as Record<string, unknown>,
-		tasks: state.tasks,
+		...(op.kind === "clear" ? { tasks: state.tasks } : { changedTasks: selectChangedTasks(previous, state) }),
 		nextId: state.nextId,
 		...(op.kind === "error" ? { error: op.message } : {}),
 	};

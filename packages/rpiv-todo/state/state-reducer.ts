@@ -47,6 +47,15 @@ export function changesState(op: Op): boolean {
 	}
 }
 
+/**
+ * The tasks in `after` that the reducer created or replaced. It keeps every task
+ * it leaves alone as the same object, so identity tells them apart.
+ */
+export function selectChangedTasks(before: TaskState, after: TaskState): Task[] {
+	const kept = new Set(before.tasks);
+	return after.tasks.filter((task) => !kept.has(task));
+}
+
 function errorResult(state: TaskState, message: string): ApplyResult {
 	return { state, op: { kind: "error", message } };
 }

@@ -47,7 +47,7 @@ export { isTransitionValid } from "./state/invariants.ts";
 export { applyTaskMutation } from "./state/state-reducer.ts";
 export { __resetState, getNextId, getTodos, setActiveRenderSession, sid } from "./state/store.ts";
 export { deriveBlocks, detectCycle } from "./state/task-graph.ts";
-export type { Task, TaskAction, TaskDetails, TaskStatus } from "./tool/types.ts";
+export type { Task, TaskAction, TaskChangeDetails, TaskDetails, TaskStatus } from "./tool/types.ts";
 export { TOOL_NAME } from "./tool/types.ts";
 
 // ---------------------------------------------------------------------------
@@ -81,10 +81,17 @@ export function registerTodoTool(pi: ExtensionAPI): void {
 		prepareArguments: prepareTodoArguments,
 
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-			const result = applyTaskMutation(getState(sid(ctx)), params.action, params as TaskMutationParams);
+			const previous = getState(sid(ctx));
+			const result = applyTaskMutation(previous, params.action, params as TaskMutationParams);
 			commitState(sid(ctx), result.state);
-			const toolResult = buildToolResult(params.action, params as TaskMutationParams, result.state, result.op);
-			// Persist the snapshot as a custom entry on the calling session's branch, however the
+			const toolResult = buildToolResult(
+				params.action,
+				params as TaskMutationParams,
+				result.state,
+				result.op,
+				previous,
+			);
+			// Persist the change as a custom entry on the calling session's branch, however the
 			// tool was reached: a call made through another tool (`ctx.executeTool`, e.g. codemode)
 			// never lands as a standalone `toolResult`, so its `details` alone would not survive
 			// replay. Pi's own codemode persists its `store()` the same way.
