@@ -1,18 +1,21 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { createMockCtx, createMockPi } from "@juicesharp/rpiv-test-utils";
+import { createMockCommandCtx, createMockCtx, createMockPi, makeCustomEntry } from "@juicesharp/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { replayFromBranch } from "./state/replay.ts";
 import { __resetState, registerTodosCommand, registerTodoTool, TOOL_NAME } from "./todo.ts";
+import { STATE_ENTRY_TYPE } from "./tool/types.ts";
 
 function setup() {
 	__resetState();
+	const onStateChanged = vi.fn(async () => {});
 	const { pi, captured } = createMockPi();
 	registerTodoTool(pi);
-	registerTodosCommand(pi);
+	registerTodosCommand(pi, onStateChanged);
 	const tool = captured.tools.get(TOOL_NAME);
 	if (!tool) throw new Error("tool not registered");
 	const cmd = captured.commands.get("todos");
 	if (!cmd) throw new Error("command not registered");
-	return { tool, cmd };
+	return { tool, cmd, captured, onStateChanged };
 }
 
 async function seed(tool: ReturnType<typeof setup>["tool"], actions: Array<Record<string, unknown>>) {
@@ -31,9 +34,12 @@ afterEach(() => {
 });
 
 describe("/todos command — registration", () => {
-	it("registers a command named 'todos' with a description", () => {
+	it("registers a command named 'todos' with a description and argument completion", () => {
 		const { cmd } = setup();
 		expect(cmd.description).toContain("todos");
+		expect(cmd.getArgumentCompletions?.("")).toEqual([expect.objectContaining({ value: "clear", label: "clear" })]);
+		expect(cmd.getArgumentCompletions?.("cl")).toEqual([expect.objectContaining({ value: "clear", label: "clear" })]);
+		expect(cmd.getArgumentCompletions?.("unknown")).toBeNull();
 	});
 });
 
@@ -161,5 +167,103 @@ describe("/todos command — grouped output", () => {
 		const out = grabOutput(ctx);
 		expect(out).toContain("keep");
 		expect(out).not.toContain("drop");
+	});
+});
+
+describe("/todos clear", () => {
+	it("clears tasks, resets nextId to 1, persists state entry, and triggers onStateChanged", async () => {
+		const { tool, cmd, captured, onStateChanged } = setup();
+		await seed(tool, [
+			{ action: "create", subject: "first" },
+			{ action: "create", subject: "second" },
+		]);
+		captured.entries.length = 0;
+
+		const ctx = createMockCommandCtx({ hasUI: true });
+		await cmd.handler("  CLEAR  ", ctx as never);
+
+		expect(ctx.waitForIdle).toHaveBeenCalledTimes(1);
+		expect(onStateChanged).toHaveBeenCalledWith(ctx);
+		expect(captured.entries).toEqual([
+			{
+				customType: STATE_ENTRY_TYPE,
+				data: { action: "clear", params: {}, tasks: [], nextId: 1 },
+			},
+		]);
+
+		const notify = ctx.ui.notify as ReturnType<typeof vi.fn>;
+		expect(notify).toHaveBeenCalledWith("Cleared 2 tasks", "info");
+
+		// Replays as empty from persisted entries
+		const replayCtx = createMockCtx({
+			branch: [makeCustomEntry(STATE_ENTRY_TYPE, captured.entries[0]?.data)],
+		});
+		expect(replayFromBranch(replayCtx)).toEqual({ tasks: [], nextId: 1 });
+
+		// Subsequent /todos shows empty, and next created task starts at #1
+		await cmd.handler("", ctx as never);
+		expect(notify).toHaveBeenLastCalledWith(expect.stringContaining("No todos"), "info");
+
+		const created = await tool.execute?.(
+			"tc-after",
+			{ action: "create", subject: "fresh start" } as never,
+			undefined as never,
+			undefined as never,
+			ctx as never,
+		);
+		expect(created?.content[0]).toMatchObject({ text: expect.stringContaining("Created #1") });
+	});
+
+	it("notifies empty message without writing a redundant entry when list is already empty", async () => {
+		const { cmd, captured, onStateChanged } = setup();
+		const ctx = createMockCommandCtx({ hasUI: true });
+
+		await cmd.handler("clear", ctx as never);
+
+		expect(captured.entries).toEqual([]);
+		expect(onStateChanged).not.toHaveBeenCalled();
+		const notify = ctx.ui.notify as ReturnType<typeof vi.fn>;
+		expect(notify).toHaveBeenCalledWith(expect.stringContaining("No todos"), "info");
+	});
+
+	it("resets hidden tombstones quietly without claiming visible tasks were cleared", async () => {
+		const { tool, cmd, captured, onStateChanged } = setup();
+		await seed(tool, [
+			{ action: "create", subject: "gone" },
+			{ action: "delete", id: 1 },
+		]);
+		captured.entries.length = 0;
+
+		const ctx = createMockCommandCtx({ hasUI: true });
+		await cmd.handler("clear", ctx as never);
+
+		expect(onStateChanged).toHaveBeenCalledWith(ctx);
+		expect(captured.entries).toEqual([
+			{
+				customType: STATE_ENTRY_TYPE,
+				data: { action: "clear", params: {}, tasks: [], nextId: 1 },
+			},
+		]);
+		const notify = ctx.ui.notify as ReturnType<typeof vi.fn>;
+		expect(notify).toHaveBeenCalledWith(expect.stringContaining("No todos"), "info");
+	});
+
+	it("rejects non-interactive sessions without mutating state", async () => {
+		const { tool, cmd, captured, onStateChanged } = setup();
+		await seed(tool, [{ action: "create", subject: "keep me" }]);
+		captured.entries.length = 0;
+
+		const ctx = createMockCommandCtx({ hasUI: false });
+		await cmd.handler("clear", ctx as never);
+
+		expect(captured.entries).toEqual([]);
+		expect(onStateChanged).not.toHaveBeenCalled();
+		const notify = ctx.ui.notify as ReturnType<typeof vi.fn>;
+		expect(notify).toHaveBeenCalledWith(expect.stringContaining("interactive"), "error");
+
+		// Tasks still intact
+		const listCtx = createMockCommandCtx({ hasUI: true });
+		await cmd.handler("", listCtx as never);
+		expect(listCtx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("keep me"), "info");
 	});
 });

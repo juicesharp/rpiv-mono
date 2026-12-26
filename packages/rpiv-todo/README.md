@@ -41,7 +41,8 @@ input box, updating as work moves:
 
 Press `ctrl+shift+t` to collapse the panel to its heading plus a one-line hint,
 and again to expand it. Clicking the heading row toggles it too. Run `/todos` at
-any time to print the full list grouped by status.
+any time to print the full list grouped by status, or `/todos clear` to reset
+the list.
 
 ## What you get
 

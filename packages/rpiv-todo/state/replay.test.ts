@@ -251,4 +251,21 @@ describe("replayFromBranch — state entries", () => {
 		const ctx = createMockCtx({ branch: [stateEntry(snap([fixture], 2))] });
 		expect(replayFromBranch(ctx).tasks[0]).not.toBe(fixture);
 	});
+
+	it("clear state entry overrides legacy toolResult snapshots and accepts later tasks", () => {
+		const clearedEntry = stateEntry({ action: "clear", params: {}, tasks: [], nextId: 1 });
+		const clearedCtx = createMockCtx({
+			branch: [todoResult(snap([taskFixture(1, "legacy")], 2)), clearedEntry],
+		});
+		expect(replayFromBranch(clearedCtx)).toEqual({ tasks: [], nextId: 1 });
+
+		const recreatedCtx = createMockCtx({
+			branch: [
+				todoResult(snap([taskFixture(1, "legacy")], 2)),
+				clearedEntry,
+				stateEntry(snap([taskFixture(1, "fresh")], 2)),
+			],
+		});
+		expect(replayFromBranch(recreatedCtx).tasks.map((t) => t.subject)).toEqual(["fresh"]);
+	});
 });

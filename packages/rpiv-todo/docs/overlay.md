@@ -120,6 +120,9 @@ row budget and auto-hiding:
 The header omits any count that is zero. Sections appear only when they have
 tasks. Tombstoned tasks are never listed.
 
+- `/todos clear` clears every task on the current session (including
+  tombstones), resets task IDs back to `1`, persists the empty snapshot to
+  session history, and immediately dismisses the foreground overlay.
 - With no tasks: `No todos yet. Ask the agent to add some!`
 - In a non-interactive session: `/todos requires interactive mode`
 
