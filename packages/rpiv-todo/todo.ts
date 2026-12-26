@@ -12,7 +12,7 @@
  * continue to import from `./todo.js`.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { loadConfig, validateGuidanceFields } from "./config.ts";
 import { formatStatusLabel, t } from "./state/i18n-bridge.ts";
 import { selectTasksByStatus, selectTodoCounts, selectVisibleTasks } from "./state/selectors.ts";
@@ -114,12 +114,44 @@ export function registerTodoTool(pi: ExtensionAPI): void {
 // /todos slash command
 // ---------------------------------------------------------------------------
 
-export function registerTodosCommand(pi: ExtensionAPI): void {
+export type TodosStateChangedHandler = (ctx: ExtensionCommandContext) => Promise<void> | void;
+
+export function registerTodosCommand(pi: ExtensionAPI, onStateChanged?: TodosStateChangedHandler): void {
 	pi.registerCommand(COMMAND_NAME, {
-		description: "Show all todos on the current branch, grouped by status",
-		handler: async (_args, ctx) => {
+		description: "Show all todos on the current branch, grouped by status (pass 'clear' to reset)",
+		getArgumentCompletions: (prefix) => {
+			const trimmed = prefix.trimStart().toLowerCase();
+			return "clear".startsWith(trimmed)
+				? [{ value: "clear", label: "clear", description: "Clear all todos on the current branch" }]
+				: null;
+		},
+		handler: async (args, ctx) => {
 			if (!ctx.hasUI) {
 				ctx.ui.notify(t("command.requires_interactive", ERR_REQUIRES_INTERACTIVE), "error");
+				return;
+			}
+			if (args.trim().toLowerCase() === "clear") {
+				await ctx.waitForIdle?.();
+				const id = sid(ctx);
+				const current = getState(id);
+				if (current.tasks.length === 0 && current.nextId === 1) {
+					ctx.ui.notify(t("command.no_todos", MSG_NO_TODOS), "info");
+					return;
+				}
+				const visibleCount = selectVisibleTasks(current).length;
+				const result = applyTaskMutation(current, "clear", {});
+				commitState(id, result.state);
+				const toolResult = buildToolResult("clear", {}, result.state, result.op);
+				pi.appendEntry(STATE_ENTRY_TYPE, toolResult.details);
+				await onStateChanged?.(ctx);
+				if (visibleCount === 0) {
+					ctx.ui.notify(t("command.no_todos", MSG_NO_TODOS), "info");
+				} else {
+					ctx.ui.notify(
+						t("command.cleared", "Cleared {count} tasks").replace("{count}", String(visibleCount)),
+						"info",
+					);
+				}
 				return;
 			}
 			const state = getState(sid(ctx));

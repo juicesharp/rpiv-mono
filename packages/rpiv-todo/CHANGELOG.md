@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`/todos clear` resets the current session's todo list.** Clears all tasks (including tombstones), resets task IDs to `1`, persists the cleared snapshot in session history so it survives `/reload`, `/tree`, and compaction, and updates the foreground overlay immediately.
+
 ## [2.16.0] - 2026-11-26
 
 ### Added

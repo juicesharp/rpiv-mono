@@ -1,4 +1,4 @@
-import { createMockCtx, createMockPi } from "@juicesharp/rpiv-test-utils";
+import { createMockCommandCtx, createMockCtx, createMockPi } from "@juicesharp/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, type vi } from "vitest";
 import registerTodo from "./index.ts";
 import { EMPTY_STATE } from "./state/state.ts";
@@ -153,7 +153,7 @@ describe("rpiv-todo — foreground overlay policy (Slice 2)", () => {
 	const CHILD = "child-session";
 	const WIDGET_KEY = "rpiv-todos";
 
-	function widgetSpy(ctx: ReturnType<typeof createMockCtx>) {
+	function widgetSpy(ctx: Pick<ReturnType<typeof createMockCtx>, "ui">) {
 		return ctx.ui.setWidget as unknown as ReturnType<typeof vi.fn>;
 	}
 
@@ -336,5 +336,52 @@ describe("rpiv-todo — foreground overlay policy (Slice 2)", () => {
 		expect(getActiveRenderSession()).toBe("");
 		expect(widgetSpy(headlessCtx)).not.toHaveBeenCalled();
 		expect(widgetSpy(childHeadlessCtx)).not.toHaveBeenCalled();
+	});
+
+	it("foreground /todos clear unregisters the overlay without leaking to child sessions, and vice versa", async () => {
+		const { pi, captured } = createMockPi();
+		registerTodo(pi);
+		const start = captured.events.get("session_start")?.[0] as
+			| ((e: unknown, ctx: unknown) => Promise<void>)
+			| undefined;
+		const toolEnd = captured.events.get("tool_execution_end")?.[0] as
+			| ((event: { toolName: string; isError: boolean }) => Promise<void>)
+			| undefined;
+		const tool = captured.tools.get("todo");
+		const cmd = captured.commands.get("todos");
+
+		const parentCtx = createMockCommandCtx({ hasUI: true, sessionId: PARENT });
+		const childCtx = createMockCommandCtx({ hasUI: true, sessionId: CHILD });
+
+		await start?.({}, parentCtx);
+		await start?.({}, childCtx);
+
+		await tool?.execute?.(
+			"tc-p",
+			{ action: "create", subject: "parent task" } as never,
+			undefined as never,
+			undefined as never,
+			parentCtx as never,
+		);
+		await toolEnd?.({ toolName: "todo", isError: false });
+		await tool?.execute?.(
+			"tc-c",
+			{ action: "create", subject: "child task" } as never,
+			undefined as never,
+			undefined as never,
+			childCtx as never,
+		);
+
+		// Child clearing its own list leaves parent's slot and foreground overlay intact
+		await cmd?.handler("clear", childCtx as never);
+		expect(getState(CHILD).tasks).toEqual([]);
+		expect(getState(PARENT).tasks.map((t) => t.subject)).toEqual(["parent task"]);
+		expect(widgetSpy(parentCtx)).not.toHaveBeenLastCalledWith(WIDGET_KEY, undefined);
+
+		// Foreground clearing removes its tasks and unregisters the overlay widget
+		await cmd?.handler("clear", parentCtx as never);
+		expect(getState(PARENT).tasks).toEqual([]);
+		expect(getRenderState().tasks).toEqual([]);
+		expect(widgetSpy(parentCtx)).toHaveBeenLastCalledWith(WIDGET_KEY, undefined);
 	});
 });
