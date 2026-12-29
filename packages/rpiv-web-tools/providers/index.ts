@@ -4,6 +4,7 @@ import { FIRECRAWL_PROVIDER_META } from "./firecrawl.ts";
 import { JINA_PROVIDER_META } from "./jina.ts";
 import { OLLAMA_PROVIDER_META } from "./ollama.ts";
 import { PERPLEXITY_PROVIDER_META } from "./perplexity.ts";
+import { SEARCHAPI_PROVIDER_META } from "./searchapi.ts";
 import { SEARXNG_PROVIDER_META } from "./searxng.ts";
 import { SERPER_PROVIDER_META } from "./serper.ts";
 import { TAVILY_PROVIDER_META } from "./tavily.ts";
@@ -35,6 +36,7 @@ export {
 	OllamaProvider,
 } from "./ollama.ts";
 export { PERPLEXITY_API_KEY_ENV_VAR, PERPLEXITY_PROVIDER_META, PerplexityProvider } from "./perplexity.ts";
+export { SEARCHAPI_API_KEY_ENV_VAR, SEARCHAPI_PROVIDER_META, SearchApiProvider } from "./searchapi.ts";
 export {
 	configureSearxng,
 	SEARXNG_API_KEY_ENV_VAR,
@@ -78,4 +80,5 @@ export const PROVIDERS: readonly ProviderMeta[] = [
 	PERPLEXITY_PROVIDER_META,
 	SEARXNG_PROVIDER_META,
 	OLLAMA_PROVIDER_META,
+	SEARCHAPI_PROVIDER_META,
 ];

@@ -93,7 +93,7 @@ export interface ProviderMeta {
 	baseUrlEnvVar?: string;
 	defaultBaseUrl?: string;
 	// Which role(s) the provider plays. Search-only providers (Brave, Serper,
-	// SearXNG) carry ["search"]; full providers (Tavily, Exa, Jina, Firecrawl,
+	// SearXNG, SearchApi) carry ["search"]; full providers (Tavily, Exa, Jina, Firecrawl,
 	// Ollama) carry ["search", "fetch"]. The orchestrator does not consult
 	// `roles` at runtime — capability is checked structurally via
 	// `"fetch" in provider` — but `roles` keeps the META honest and unblocks

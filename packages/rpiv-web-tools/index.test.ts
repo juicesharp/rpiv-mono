@@ -40,6 +40,7 @@ beforeEach(() => {
 	delete process.env.SEARXNG_URL;
 	delete process.env.OLLAMA_API_KEY;
 	delete process.env.OLLAMA_HOST;
+	delete process.env.SEARCHAPI_API_KEY;
 	delete process.env.GITHUB_TOKEN;
 	delete process.env.WEB_SEARCH_PROVIDER;
 	rmSync(CONFIG_PATH, { force: true });
@@ -93,6 +94,14 @@ const PROVIDER_MATRIX = [
 		buildResponse: () => JSON.stringify({ organic: [{ title: "T", link: "https://x", snippet: "snip" }] }),
 		emptyResponse: () => JSON.stringify({ organic: [] }),
 		authHeader: "X-API-KEY" as string | null,
+	},
+	{
+		provider: "searchapi",
+		envVar: "SEARCHAPI_API_KEY",
+		urlMatcher: (u: string) => u.includes("www.searchapi.io"),
+		buildResponse: () => JSON.stringify({ organic_results: [{ title: "T", link: "https://x", snippet: "snip" }] }),
+		emptyResponse: () => JSON.stringify({ error: "Google didn't return any results." }),
+		authHeader: "Authorization" as string | null,
 	},
 	{
 		provider: "exa",
@@ -163,7 +172,7 @@ describe.each(PROVIDER_MATRIX)(
 			if (authHeader) {
 				const headers = stub.calls[0].init?.headers as Record<string, string>;
 				const headerVal = headers[authHeader];
-				if (provider === "jina" || provider === "firecrawl" || provider === "perplexity") {
+				if (["jina", "firecrawl", "perplexity", "searchapi"].includes(provider)) {
 					expect(headerVal).toBe("Bearer env-key");
 				} else {
 					expect(headerVal).toBe("env-key");
@@ -189,7 +198,7 @@ describe.each(PROVIDER_MATRIX)(
 			if (authHeader) {
 				const headers = stub.calls[0].init?.headers as Record<string, string>;
 				const headerVal = headers[authHeader];
-				if (provider === "jina" || provider === "firecrawl" || provider === "perplexity") {
+				if (["jina", "firecrawl", "perplexity", "searchapi"].includes(provider)) {
 					expect(headerVal).toBe("Bearer config-key");
 				} else {
 					expect(headerVal).toBe("config-key");
@@ -241,7 +250,7 @@ describe.each(PROVIDER_MATRIX)(
 				captured.tools
 					.get("web_search")
 					?.execute?.("tc", { query: "x" }, undefined as never, undefined as never, createMockCtx()),
-			).rejects.toThrow(new RegExp(`${label} Search API error \\(429\\)`));
+			).rejects.toThrow(new RegExp(`${label} Search API error \\(429\\)`, "i"));
 		});
 	},
 );
@@ -638,6 +647,7 @@ describe.each([
 	{ provider: "serper", envVar: "SERPER_API_KEY" },
 	{ provider: "searxng", envVar: "SEARXNG_API_KEY" },
 	{ provider: "perplexity", envVar: "PERPLEXITY_API_KEY" },
+	{ provider: "searchapi", envVar: "SEARCHAPI_API_KEY" },
 ])("web_fetch.execute — $provider falls back to generic HTML", ({ provider, envVar }) => {
 	it("does not throw on missing key (raw HTTP doesn't authenticate to the target)", async () => {
 		writeConfig({ provider });
@@ -1173,6 +1183,7 @@ describe("/web-tools command", () => {
 			"Perplexity",
 			"SearXNG",
 			"Ollama",
+			"SearchApi",
 		]);
 		expect(labels.filter((l) => l.includes("✓"))).toHaveLength(1);
 
