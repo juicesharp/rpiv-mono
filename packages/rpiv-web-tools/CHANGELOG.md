@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **SearchApi search provider** — search-only backend for Google results from [SearchApi](https://www.searchapi.io). Configure via `SEARCHAPI_API_KEY` or `/web-tools`. Brave stays the default.
+
 ## [2.16.0] - 2026-11-26
 
 ## [2.15.0] - 2026-10-24

@@ -4,6 +4,7 @@ import { FirecrawlProvider } from "./firecrawl.ts";
 import { JinaProvider } from "./jina.ts";
 import { OllamaProvider } from "./ollama.ts";
 import { PerplexityProvider } from "./perplexity.ts";
+import { SearchApiProvider } from "./searchapi.ts";
 import { SearxngProvider } from "./searxng.ts";
 import { SerperProvider } from "./serper.ts";
 import { TavilyProvider } from "./tavily.ts";
@@ -15,8 +16,8 @@ export interface ProviderCredentials {
 	baseUrl?: string;
 }
 
-// The return union mirrors the role split: Brave/Serper/SearXNG are search-
-// only (SearchProvider); the other five expose native fetch endpoints too
+// The return union mirrors the role split: Brave/Serper/SearXNG/SearchApi are
+// search-only (SearchProvider); the others expose native fetch endpoints too
 // (FullProvider). Consumers narrow with `"fetch" in provider` when they need
 // to dispatch on capability.
 export function createSearchProvider(name: string, creds: ProviderCredentials): SearchProvider | FullProvider {
@@ -42,6 +43,8 @@ export function createSearchProvider(name: string, creds: ProviderCredentials): 
 			return new SearxngProvider({ apiKey: creds.apiKey, baseUrl: creds.baseUrl ?? "" });
 		case "ollama":
 			return new OllamaProvider({ apiKey: creds.apiKey, baseUrl: creds.baseUrl ?? "" });
+		case "searchapi":
+			return new SearchApiProvider(apiKey);
 		default:
 			throw new Error(`Unknown search provider: "${name}"`);
 	}
