@@ -86,6 +86,7 @@ function makeFakeSession(): FakeSession {
 const createAgentSessionMock = vi.fn(async (_opts: unknown) => ({ session: makeFakeSession() }));
 const sessionManagerCreate = vi.fn((_cwd: string, _dir?: string) => ({ kind: "created" }));
 const sessionManagerOpen = vi.fn((_file: string, _dir?: string) => ({ kind: "opened" }));
+const sessionManagerForkFrom = vi.fn((_file: string, _cwd: string, _dir?: string) => ({ kind: "forked" }));
 
 // Captures every DefaultResourceLoader the host builds for a child, so (A) tests
 // can inspect the `extensionsOverride` wired into it. `reload()` is a no-op stub
@@ -104,6 +105,7 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
 		SessionManager: {
 			create: (cwd: string, dir?: string) => sessionManagerCreate(cwd, dir),
 			open: (file: string, dir?: string) => sessionManagerOpen(file, dir),
+			forkFrom: (file: string, cwd: string, dir?: string) => sessionManagerForkFrom(file, cwd, dir),
 		},
 		getAgentDir: () => "/agent",
 		SettingsManager: { create: () => ({ kind: "settings" }) },
@@ -141,7 +143,9 @@ import {
 	UnresolvedModelError,
 	withoutAmbientExtensions,
 } from "./sdk-workflow-host.ts";
+import { __resetSessionCaptureState, registerSessionCapture } from "./session-capture.ts";
 import { getSubagentUsageForRun } from "./subagent-usage.ts";
+import { createWorkflowExecution } from "./workflow-execution-host.ts";
 
 // ---------------------------------------------------------------------------
 // Compile-time executor-port tripwire. If the port drifts, this won't
@@ -198,6 +202,7 @@ beforeEach(() => {
 	createAgentSessionMock.mockClear();
 	sessionManagerCreate.mockClear();
 	sessionManagerOpen.mockClear();
+	sessionManagerForkFrom.mockClear();
 	resourceLoaderReload.mockClear();
 	__resetRunLaneRegistry();
 	__resetLaneToolDefs();
@@ -499,6 +504,79 @@ describe("spawnChild — model resolution (no global pi.setModel)", () => {
 		const passed = createAgentSessionMock.mock.calls[0][0] as Record<string, unknown>;
 		expect(passed.model).toBeUndefined();
 		expect(passed.thinkingLevel).toBe("low");
+	});
+
+	it("falls back to launcher defaults per field and rejects unknown explicit models", async () => {
+		const launcherModel = { provider: "openai", id: "gpt-5.4", _fake: true };
+		const { deps, find } = makeDeps();
+		const host = new SdkWorkflowHost({ ...deps, defaultModel: launcherModel as never, defaultThinkingLevel: "high" });
+		const noop = async () => undefined;
+		await host.spawnChild({ prompt: "p0", withSession: noop });
+		expect(find).not.toHaveBeenCalled();
+		expect(createAgentSessionMock.mock.calls[0][0]).toMatchObject({ model: launcherModel, thinkingLevel: "high" });
+		await host.spawnChild({ prompt: "p1", model: { thinking: "low" }, withSession: noop });
+		expect(createAgentSessionMock.mock.calls[1][0]).toMatchObject({ model: launcherModel, thinkingLevel: "low" });
+		await host.spawnChild({ prompt: "p2", model: { model: "anthropic/claude-opus-4-8" }, withSession: noop });
+		expect(createAgentSessionMock.mock.calls[2][0]).toMatchObject({
+			model: { provider: "anthropic", id: "claude-opus-4-8", _fake: true },
+			thinkingLevel: "high",
+		});
+		find.mockReturnValueOnce(undefined);
+		await expect(
+			host.spawnChild({ prompt: "p3", model: { model: "anthropic/missing" }, withSession: noop }),
+		).rejects.toBeInstanceOf(UnresolvedModelError);
+		expect(createAgentSessionMock).toHaveBeenCalledTimes(3);
+	});
+	it("skips launcher defaults on reattach and fork while keeping explicit models.json overrides", async () => {
+		const launcherModel = { provider: "openai", id: "gpt-5.4", _fake: true };
+		const { deps } = makeDeps();
+		const host = new SdkWorkflowHost({ ...deps, defaultModel: launcherModel as never, defaultThinkingLevel: "high" });
+		const noop = async () => undefined;
+		const prior = { sessionFile: "/run/sessions/prior.jsonl" };
+		await host.spawnChild({ prompt: "x", reattach: prior, withSession: noop });
+		expect(createAgentSessionMock.mock.calls[0][0]).toMatchObject({ model: undefined, thinkingLevel: undefined });
+		await host.spawnChild({ prompt: "x", fork: prior, withSession: noop });
+		expect(createAgentSessionMock.mock.calls[1][0]).toMatchObject({ model: undefined, thinkingLevel: undefined });
+		await host.spawnChild({
+			prompt: "x",
+			reattach: prior,
+			model: { model: "anthropic/claude-opus-4-8", thinking: "low" },
+			withSession: noop,
+		});
+		expect(createAgentSessionMock.mock.calls[2][0]).toMatchObject({
+			model: { provider: "anthropic", id: "claude-opus-4-8", _fake: true },
+			thinkingLevel: "low",
+		});
+		await host.spawnChild({ prompt: "x", fork: prior, model: { thinking: "low" }, withSession: noop });
+		expect(createAgentSessionMock.mock.calls[3][0]).toMatchObject({ model: undefined, thinkingLevel: "low" });
+	});
+	it("createWorkflowExecution snapshots launcher model/thinking once and ignores mid-run changes", async () => {
+		__resetSessionCaptureState();
+		const { deps } = makeDeps();
+		let onStart: ((ev: unknown, ctx: unknown) => unknown) | undefined;
+		registerSessionCapture({
+			on: (_e: string, h: (ev: unknown, ctx: unknown) => unknown) => {
+				onStart = h;
+			},
+		} as never);
+		await onStart?.({}, { modelRegistry: deps.modelRegistry, ui: deps.uiContext });
+		const modelA = { provider: "openai", id: "gpt-5.4", _fake: true };
+		const modelB = { provider: "anthropic", id: "claude-sonnet-4", _fake: true };
+		const observer = {
+			cwd: "/work",
+			hasUI: false,
+			ui: { notify: vi.fn() },
+			sessionManager: deps.live.sessionManager,
+			waitForIdle: async () => {},
+			model: modelA,
+			thinkingLevel: "high",
+		} as unknown as WorkflowHostContext & { model: unknown; thinkingLevel: string };
+		const exec = createWorkflowExecution(observer, { runId: "run-snap", childSessionsDir: "/run/sessions" });
+		observer.model = modelB;
+		observer.thinkingLevel = "low";
+		await exec.host.spawnChild({ prompt: "stage-1", withSession: async () => undefined });
+		expect(createAgentSessionMock.mock.calls[0][0]).toMatchObject({ model: modelA, thinkingLevel: "high" });
+		exec.dispose?.();
 	});
 });
 

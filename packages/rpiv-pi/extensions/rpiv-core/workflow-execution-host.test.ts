@@ -15,9 +15,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const registerWorkflowExecutionHost = vi.fn();
 vi.mock("@juicesharp/rpiv-workflow/startup", () => ({ registerWorkflowExecutionHost }));
 
+import type { WorkflowHostContext } from "@juicesharp/rpiv-workflow";
 import { createLaneRelayUiContext } from "./lane-relay-ui.ts";
 import { SINGLE_UNIT_KEY } from "./run-lane-registry.ts";
-import { registerWorkflowExecutionHostProviderHook } from "./workflow-execution-host.ts";
+import { registerWorkflowExecutionHostProviderHook, snapshotLauncherDefaults } from "./workflow-execution-host.ts";
 
 type SessionStartHandler = (ev: unknown, ctx: unknown) => unknown | Promise<unknown>;
 
@@ -61,5 +62,51 @@ describe("registerWorkflowExecutionHostProviderHook", () => {
 		registerWorkflowExecutionHostProviderHook(pi);
 		await sessionStart()!({}, { hasUI: false, ui: undefined });
 		expect(registerWorkflowExecutionHost).not.toHaveBeenCalled();
+	});
+});
+
+describe("snapshotLauncherDefaults", () => {
+	it("captures live model and thinkingLevel once, unaffected by later mutations", () => {
+		const modelA = { provider: "openai", id: "gpt-5.4" };
+		const modelB = { provider: "anthropic", id: "claude-sonnet-4" };
+		const observer = { model: modelA, thinkingLevel: "high" } as unknown as WorkflowHostContext;
+		const snap = snapshotLauncherDefaults(observer);
+		(observer as unknown as Record<string, unknown>).model = modelB;
+		(observer as unknown as Record<string, unknown>).thinkingLevel = "low";
+		expect(snap).toEqual({ defaultModel: modelA, defaultThinkingLevel: "high" });
+	});
+
+	it("returns empty snapshot when observer lacks model/thinkingLevel or ctx is stale", () => {
+		expect(snapshotLauncherDefaults({} as unknown as WorkflowHostContext)).toEqual({});
+		const stale = Object.defineProperties({} as WorkflowHostContext, {
+			model: {
+				get() {
+					throw new Error("Extension context is stale after session replacement");
+				},
+			},
+		});
+		expect(snapshotLauncherDefaults(stale)).toEqual({});
+		const staleOnThinking = Object.defineProperties(
+			{ model: { provider: "openai", id: "gpt-5.4" } } as unknown as WorkflowHostContext,
+			{
+				thinkingLevel: {
+					get() {
+						throw new Error("Extension context is stale after session replacement");
+					},
+				},
+			},
+		);
+		expect(snapshotLauncherDefaults(staleOnThinking)).toEqual({});
+	});
+
+	it("rethrows non-stale errors from observer getters", () => {
+		const broken = Object.defineProperties({} as WorkflowHostContext, {
+			model: {
+				get() {
+					throw new Error("unexpected getter failure");
+				},
+			},
+		});
+		expect(() => snapshotLauncherDefaults(broken)).toThrow(/unexpected getter failure/);
 	});
 });

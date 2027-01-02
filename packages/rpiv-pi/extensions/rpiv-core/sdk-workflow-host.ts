@@ -180,6 +180,18 @@ export interface SdkWorkflowHostDeps {
 	 *  verbatim to `SessionManager.create(cwd, dir)` / `SessionManager.open(file, dir)`. */
 	childSessionsDir: string;
 	maxConcurrency: number;
+	/**
+	 * Launching session's active model snapshotted at `/wf` start. Used as a
+	 * per-field fallback when `models.json` sets no model for a fresh child
+	 * (skipped on `reattach`/`fork` so persisted sessions keep their own model).
+	 */
+	defaultModel?: Model<any>;
+	/**
+	 * Launching session's active thinking level snapshotted at `/wf` start.
+	 * Used as a per-field fallback when `models.json` sets no thinking level
+	 * for a fresh child (skipped on `reattach`/`fork`).
+	 */
+	defaultThinkingLevel?: ModelSelection["thinking"];
 }
 
 /**
@@ -302,7 +314,11 @@ export class SdkWorkflowHost implements WorkflowHostContext {
 		}
 
 		// Resolve BEFORE any session exists, so an unresolvable key costs nothing.
-		const model = this.resolveModelKey(options.model?.model);
+		const inheritLauncherDefaults = !options.reattach && !options.fork;
+		const model =
+			this.resolveModelKey(options.model?.model) ?? (inheritLauncherDefaults ? this.deps.defaultModel : undefined);
+		const thinkingLevel =
+			options.model?.thinking ?? (inheritLauncherDefaults ? this.deps.defaultThinkingLevel : undefined);
 		const childEventBus = createEventBus();
 		const resourceLoader = await this.buildChildResourceLoader(childEventBus);
 		const { session } = await createAgentSession({
@@ -315,7 +331,7 @@ export class SdkWorkflowHost implements WorkflowHostContext {
 			resourceLoader,
 			sessionManager: this.createChildSessionManager(options),
 			model,
-			thinkingLevel: options.model?.thinking,
+			thinkingLevel,
 		});
 
 		// Harvest the child's full tool-definition registry (renderers included) into
