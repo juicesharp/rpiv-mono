@@ -17,7 +17,8 @@
  * session creation by `SdkWorkflowHost` — no global `pi.setModel()` flip.
  */
 
-import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import type { Model } from "@earendil-works/pi-ai";
+import type { ExtensionAPI, ExtensionContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { BranchEntry, ModelSelection, WorkflowHostContext } from "@juicesharp/rpiv-workflow";
 import { isLaneRelayUiContext } from "./lane-relay-ui.ts";
@@ -25,7 +26,7 @@ import { loadModelsConfig, resolveMaxConcurrency, resolveStageModel } from "./mo
 import { getFocusedRun, getLane, recordRun, retireRun, setLaneAbort } from "./run-lane-registry.ts";
 import { SdkWorkflowHost } from "./sdk-workflow-host.ts";
 import { getCapturedModelRegistry, getCapturedUiContext } from "./session-capture.ts";
-import { isModuleNotFound } from "./utils.ts";
+import { isModuleNotFound, isStaleCtxError } from "./utils.ts";
 
 /** Build the detached executor + abort tap from the live observer ctx + run identity. */
 type WorkflowExecution = {
@@ -52,6 +53,36 @@ export function toModelSelection(
 ): ModelSelection | undefined {
 	if (!r || (r.model === undefined && r.thinking === undefined)) return undefined;
 	return { model: r.model, thinking: r.thinking };
+}
+
+/**
+ * Launching session's model + thinking level snapshotted once at `/wf` start.
+ * Passed to `SdkWorkflowHost` as per-field fallbacks after `models.json`.
+ */
+export interface LauncherModelDefaults {
+	defaultModel?: Model<any>;
+	defaultThinkingLevel?: ModelSelection["thinking"];
+}
+
+/**
+ * Snapshot the launching Pi session's live `model` and `thinkingLevel` once
+ * when `/wf` builds the host so unconfigured stages inherit the session's
+ * current selection (`--model`/`/model`/`/thinking`) fixed for the whole run.
+ * Non-Pi observers omit both fields; a stale ctx degrades to an empty snapshot.
+ */
+export function snapshotLauncherDefaults(observer: WorkflowHostContext): LauncherModelDefaults {
+	try {
+		const ctx = observer as Partial<Pick<ExtensionContext, "model" | "thinkingLevel">>;
+		const defaultModel = ctx.model;
+		const defaultThinkingLevel = ctx.thinkingLevel;
+		return {
+			...(defaultModel !== undefined ? { defaultModel } : {}),
+			...(defaultThinkingLevel !== undefined ? { defaultThinkingLevel } : {}),
+		};
+	} catch (e) {
+		if (isStaleCtxError(e)) return {};
+		throw e;
+	}
 }
 
 /**
@@ -88,10 +119,12 @@ export function createWorkflowExecution(
 			"rpiv: session_start capture missing — ensure registerSessionCapture runs before the first /wf run",
 		);
 	}
+	const launcherDefaults = snapshotLauncherDefaults(observer);
 	const host = new SdkWorkflowHost({
 		live: observer,
 		modelRegistry, // session_start capture (real ctx field)
 		uiContext, // foreground-child UI binding
+		...launcherDefaults,
 		// authStorage + resourceLoader intentionally NOT passed — createAgentSession
 		// defaults them per child: auth from disk, own resourceLoader per child.
 		cwd: observer.cwd,
