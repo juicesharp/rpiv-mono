@@ -1,6 +1,6 @@
 import type { FetchResponse, FullProvider, SearchResponse, SearchResult } from "./types.ts";
 
-const FIRECRAWL_API_URL = "https://api.firecrawl.dev/v1";
+const FIRECRAWL_API_URL = "https://api.firecrawl.dev/v2";
 export const FIRECRAWL_API_KEY_ENV_VAR = "FIRECRAWL_API_KEY";
 export const FIRECRAWL_PROVIDER_META = {
 	name: "firecrawl",
@@ -13,11 +13,17 @@ interface FirecrawlSearchResult {
 	title?: string;
 	url?: string;
 	description?: string;
+	snippet?: string;
+}
+
+interface FirecrawlSearchData {
+	web?: FirecrawlSearchResult[];
+	news?: FirecrawlSearchResult[];
 }
 
 interface FirecrawlSearchResponse {
 	success?: boolean;
-	data?: FirecrawlSearchResult[];
+	data?: FirecrawlSearchResult[] | FirecrawlSearchData;
 	error?: string;
 }
 
@@ -36,11 +42,17 @@ interface FirecrawlScrapeResponse {
 	error?: string;
 }
 
+function extractFirecrawlResults(data: FirecrawlSearchResponse["data"]): FirecrawlSearchResult[] {
+	if (!data) return [];
+	if (Array.isArray(data)) return data;
+	return [...(data.web ?? []), ...(data.news ?? [])];
+}
+
 function normalizeFirecrawlResults(results: FirecrawlSearchResult[]): SearchResult[] {
 	return results.map((r) => ({
 		title: r.title ?? "",
 		url: r.url ?? "",
-		snippet: r.description ?? "",
+		snippet: r.description ?? r.snippet ?? "",
 	}));
 }
 
@@ -75,7 +87,12 @@ export class FirecrawlProvider implements FullProvider {
 		}
 
 		const raw = (await res.json()) as FirecrawlSearchResponse;
-		return { query, results: normalizeFirecrawlResults(raw.data ?? []) };
+
+		if (raw.success === false) {
+			throw new Error(`${this.label} Search API error: ${raw.error ?? "search failed"}`);
+		}
+
+		return { query, results: normalizeFirecrawlResults(extractFirecrawlResults(raw.data)) };
 	}
 
 	async fetch(url: string, _raw: boolean, signal?: AbortSignal): Promise<FetchResponse> {
