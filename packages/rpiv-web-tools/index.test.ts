@@ -118,13 +118,13 @@ const PROVIDER_MATRIX = [
 	{
 		provider: "firecrawl",
 		envVar: "FIRECRAWL_API_KEY",
-		urlMatcher: (u: string) => u.includes("api.firecrawl.dev"),
+		urlMatcher: (u: string) => u.includes("api.firecrawl.dev/v2/search"),
 		buildResponse: () =>
 			JSON.stringify({
 				success: true,
-				data: [{ title: "T", url: "https://x", description: "snip" }],
+				data: { web: [{ title: "T", url: "https://x", description: "snip" }] },
 			}),
-		emptyResponse: () => JSON.stringify({ success: true, data: [] }),
+		emptyResponse: () => JSON.stringify({ success: true, data: { web: [] } }),
 		authHeader: "Authorization" as string | null,
 	},
 	{
@@ -575,7 +575,7 @@ const FETCH_ERROR_MATRIX: ReadonlyArray<{
 	{
 		provider: "firecrawl",
 		envVar: "FIRECRAWL_API_KEY",
-		fetchUrlMatcher: (u) => u.includes("api.firecrawl.dev/v1/scrape"),
+		fetchUrlMatcher: (u) => u.includes("api.firecrawl.dev/v2/scrape"),
 		label: "Firecrawl",
 	},
 	{
@@ -832,12 +832,12 @@ describe("web_fetch.execute — provider fetch", () => {
 		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("extracted markdown content") });
 	});
 
-	it("firecrawl fetch uses /v1/scrape endpoint", async () => {
+	it("firecrawl fetch uses /v2/scrape endpoint", async () => {
 		process.env.FIRECRAWL_API_KEY = "k";
 		writeConfig({ provider: "firecrawl" });
 		stubFetch([
 			{
-				match: (u) => u.includes("api.firecrawl.dev/v1/scrape"),
+				match: (u) => u.includes("api.firecrawl.dev/v2/scrape"),
 				response: () =>
 					new Response(
 						JSON.stringify({
@@ -861,7 +861,7 @@ describe("web_fetch.execute — provider fetch", () => {
 		writeConfig({ provider: "firecrawl" });
 		stubFetch([
 			{
-				match: (u) => u.includes("api.firecrawl.dev/v1/scrape"),
+				match: (u) => u.includes("api.firecrawl.dev/v2/scrape"),
 				response: () =>
 					new Response(JSON.stringify({ success: true, data: { metadata: { title: "T" } } }), {
 						status: 200,
@@ -881,7 +881,7 @@ describe("web_fetch.execute — provider fetch", () => {
 		writeConfig({ provider: "firecrawl" });
 		stubFetch([
 			{
-				match: (u) => u.includes("api.firecrawl.dev/v1/scrape"),
+				match: (u) => u.includes("api.firecrawl.dev/v2/scrape"),
 				response: () => new Response(JSON.stringify({ success: false }), { status: 200 }),
 			},
 		]);
@@ -891,6 +891,119 @@ describe("web_fetch.execute — provider fetch", () => {
 				.get("web_fetch")
 				?.execute?.("tc", { url: "https://x.com" }, undefined as never, undefined as never, createMockCtx()),
 		).rejects.toThrow(/scrape failed/);
+	});
+
+	it("firecrawl search uses /v2/search and parses category-grouped web and news results", async () => {
+		process.env.FIRECRAWL_API_KEY = "k";
+		writeConfig({ provider: "firecrawl" });
+		const stub = stubFetch([
+			{
+				match: (u) => u === "https://api.firecrawl.dev/v2/search",
+				response: () =>
+					new Response(
+						JSON.stringify({
+							success: true,
+							data: {
+								web: [{ title: "Web Hit", url: "https://web.example", description: "web desc" }],
+								news: [{ title: "News Hit", url: "https://news.example", snippet: "news snip" }],
+							},
+						}),
+						{ status: 200 },
+					),
+			},
+		]);
+		const { captured } = registerAndCapture();
+		const r = await captured.tools
+			.get("web_search")
+			?.execute?.(
+				"tc",
+				{ query: "firecrawl v2", max_results: 4 },
+				undefined as never,
+				undefined as never,
+				createMockCtx(),
+			);
+		expect(r?.content[0]).toMatchObject({
+			text: expect.stringContaining("Web Hit"),
+		});
+		expect(r?.content[0]).toMatchObject({
+			text: expect.stringContaining("https://web.example"),
+		});
+		expect(r?.content[0]).toMatchObject({
+			text: expect.stringContaining("web desc"),
+		});
+		expect(r?.content[0]).toMatchObject({
+			text: expect.stringContaining("News Hit"),
+		});
+		expect(r?.content[0]).toMatchObject({
+			text: expect.stringContaining("https://news.example"),
+		});
+		expect(r?.content[0]).toMatchObject({
+			text: expect.stringContaining("news snip"),
+		});
+		expect(JSON.parse(stub.calls[0].init?.body as string)).toEqual({ query: "firecrawl v2", limit: 4 });
+	});
+
+	it("firecrawl search keeps compatibility with flat array data", async () => {
+		process.env.FIRECRAWL_API_KEY = "k";
+		writeConfig({ provider: "firecrawl" });
+		stubFetch([
+			{
+				match: (u) => u === "https://api.firecrawl.dev/v2/search",
+				response: () =>
+					new Response(
+						JSON.stringify({
+							success: true,
+							data: [{ title: "Legacy Hit", url: "https://legacy.example", description: "flat desc" }],
+						}),
+						{ status: 200 },
+					),
+			},
+		]);
+		const { captured } = registerAndCapture();
+		const r = await captured.tools
+			.get("web_search")
+			?.execute?.("tc", { query: "legacy" }, undefined as never, undefined as never, createMockCtx());
+		expect(r?.content[0]).toMatchObject({
+			text: expect.stringContaining("Legacy Hit"),
+		});
+		expect(r?.content[0]).toMatchObject({
+			text: expect.stringContaining("flat desc"),
+		});
+	});
+
+	it("firecrawl search handles empty v2 data object", async () => {
+		process.env.FIRECRAWL_API_KEY = "k";
+		writeConfig({ provider: "firecrawl" });
+		stubFetch([
+			{
+				match: (u) => u === "https://api.firecrawl.dev/v2/search",
+				response: () => new Response(JSON.stringify({ success: true, data: {} }), { status: 200 }),
+			},
+		]);
+		const { captured } = registerAndCapture();
+		const r = await captured.tools
+			.get("web_search")
+			?.execute?.("tc", { query: "nothing" }, undefined as never, undefined as never, createMockCtx());
+		expect(r?.content[0]).toMatchObject({
+			text: expect.stringContaining("No results"),
+		});
+	});
+
+	it("firecrawl search throws on success=false", async () => {
+		process.env.FIRECRAWL_API_KEY = "k";
+		writeConfig({ provider: "firecrawl" });
+		stubFetch([
+			{
+				match: (u) => u === "https://api.firecrawl.dev/v2/search",
+				response: () => new Response(JSON.stringify({ success: false, error: "quota exceeded" }), { status: 200 }),
+			},
+		]);
+		const { captured } = registerAndCapture();
+		await expect(
+			captured.tools
+				.get("web_search")
+				?.execute?.("tc", { query: "fail" }, undefined as never, undefined as never, createMockCtx()),
+		).rejects.toThrow(/Firecrawl Search API error: quota exceeded/);
 	});
 
 	it("extraction providers (jina) ignore raw and never strip vendor body", async () => {
